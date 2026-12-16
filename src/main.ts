@@ -5,8 +5,8 @@ import { T, warningText } from './i18n';
 import { RULES } from './rules';
 import { endmark, hand, installSprites, spr, type SpriteId } from './sprites';
 import { applyTheme, isThemeMenuOpen, renderTheme, setTheme, setThemeMenu } from './theme';
+import { haptic, keepAwake, store } from './platform';
 
-const KEY = 'scopa-tracker-v3';
 const SHORT = matchMedia('(max-height: 900px)'); // same breakpoint as the tight-spacing CSS
 const COLORS = 8;
 const CAT_ICON: Record<Category, SpriteId> = { carte: 'cards', denari: 'denari', settebello: 'seven', primiera: 'crown' };
@@ -40,13 +40,19 @@ interface Ui {
 }
 
 /* ---------- state ---------- */
-function load(): MatchState | null { try { const s = JSON.parse(localStorage.getItem(KEY)!); return s && Array.isArray(s.sides) ? s : null; } catch { return null; } }
-function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
+function parseMatch(text: string | null): MatchState | null { try { const s = JSON.parse(text!); return s && Array.isArray(s.sides) ? s : null; } catch { return null; } }
+// stringify now, so the write queued last carries the latest state
+function persist() { store.write('match', JSON.stringify(S)).catch(() => {}); }
 const freshState = (): MatchState => ({ lang: 'de', target: 11, sides: [], rounds: [], live: [] });
 const blankRound = (n: number, scope?: number[]): Round => ({ scope: scope ? scope.slice() : Array(n).fill(0), carte: null, denari: null, settebello: null, primiera: null });
 const blankSetup = (): Setup => ({ sides: [{ name: '', color: 0 }, { name: '', color: 1 }], target: 11, teams: false });
 
-let S: MatchState = load() || freshState();
+// loaded before anything renders, so a running match never flashes the empty setup first
+const savedMatch = await store.read('match');
+const loadedMatch = parseMatch(savedMatch);
+// an unreadable file is kept aside before the next save would overwrite it
+if (savedMatch != null && !loadedMatch) await store.keepAside('match').catch(() => {});
+let S: MatchState = loadedMatch || freshState();
 const ui: Ui = { tab: 'game', setup: S.sides.length ? null : blankSetup(), draft: null, editIndex: null, confirmDel: false, calc: null, calcCell: null,
   popIdx: -1, picked: null, viewKey: '', shownTot: null, undo: null, dismissed: [],
   sheetWarns: [], sheetEnter: false, lastPts: null, lastDone: null, bumpPrev: null, stepIdx: -1, grow: null, parked: null };
@@ -330,7 +336,7 @@ function render() {
   view.className = 'stack' + (same ? '' : ' enter' + dir);
   view.innerHTML = ui.tab === 'rules' ? RULES[S.lang]() : ui.setup ? setupView() : gameView();
   syncWarns(adoptBox('live-warns', oldBox), liveWarns(), same);
-  if (!same) { clearTimeout(ui.enterT); ui.enterT = setTimeout(() => { if (ui.viewKey === key) view.className = 'stack'; }, 900); }
+  if (!same) { clearTimeout(ui.enterT); ui.enterT = window.setTimeout(() => { if (ui.viewKey === key) view.className = 'stack'; }, 900); }
   if (ui.grow) { expand(document.querySelector<HTMLElement>(ui.grow)); ui.grow = null; }
   ui.viewKey = key;
   ui.popIdx = -1;
@@ -417,7 +423,7 @@ function toast(msg: string, withUndo: boolean) {
   if (!withUndo) ui.undo = null;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.classList.remove('show'); ui.undo = null; }, withUndo ? 5000 : 2200);
+  toastTimer = window.setTimeout(() => { el.classList.remove('show'); ui.undo = null; }, withUndo ? 5000 : 2200);
 }
 
 function confetti() {
@@ -443,14 +449,7 @@ function scopaFx(i: number) {
 }
 
 /* keep the screen on while a game is on the table */
-let wakeLock: WakeLockSentinel | null = null;
-async function syncWakeLock() {
-  const want = ui.tab === 'game' && !ui.setup && S.sides.length && document.visibilityState === 'visible';
-  try {
-    if (want && !wakeLock && 'wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
-    else if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
-  } catch { wakeLock = null; }
-}
+function syncWakeLock() { keepAwake(ui.tab === 'game' && !ui.setup && S.sides.length > 0 && document.visibilityState === 'visible'); }
 document.addEventListener('visibilitychange', syncWakeLock);
 
 /* ---------- events ---------- */
@@ -466,8 +465,8 @@ document.addEventListener('click', e => {
     case 'theme-menu': setThemeMenu(!isThemeMenuOpen()); return;
     case 'theme': setTheme(v, L); return;
     case 'tab': if (ui.tab === v) return; ui.tab = v as Ui['tab']; render(); window.scrollTo(0, 0); return;
-    case 'scopa': S.live[i] = (S.live[i] || 0) + 1; ui.popIdx = i; persist(); patchLive(i); scopaFx(i); return;
-    case 'unscopa': S.live[i] = Math.max(0, (S.live[i] || 0) - 1); persist(); patchLive(i); return;
+    case 'scopa': S.live[i] = (S.live[i] || 0) + 1; ui.popIdx = i; persist(); haptic('tap'); patchLive(i); scopaFx(i); return;
+    case 'unscopa': S.live[i] = Math.max(0, (S.live[i] || 0) - 1); persist(); haptic('tap'); patchLive(i); return;
     case 'new-game': ui.setup = { sides: S.sides.map(s => ({ ...s })), target: S.target, teams: false }; ui.tab = 'game'; render(); window.scrollTo(0, 0); return;
     case 'rematch': S.rounds = []; S.live = S.sides.map(() => 0); ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); return;
     case 'setup-add': {
@@ -528,7 +527,9 @@ document.addEventListener('click', e => {
       else { S.rounds.push(d); S.live = S.sides.map(() => 0); ui.dismissed = []; ui.parked = null; }
       persist(); closeSheet(true); render();
       ui.undo = before; toast(L.saved(no), true);
-      if (!wasOver && winnerOf(matchTotals()) != null) { window.scrollTo({ top: 0, behavior: 'smooth' }); confetti(); }
+      const isWon = !wasOver && winnerOf(matchTotals()) != null;
+      haptic(isWon ? 'win' : 'save');
+      if (isWon) { window.scrollTo({ top: 0, behavior: 'smooth' }); confetti(); }
       return;
     }
     case 'toast-undo': if (ui.undo) { S = JSON.parse(ui.undo); ui.undo = null; persist(); render(); toast(L.undone, false); } return;

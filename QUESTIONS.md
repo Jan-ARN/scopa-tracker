@@ -10,3 +10,17 @@
 - Question: which TelemetryDeck app ID to use?
 - Chosen: analytics stays off until `VITE_TELEMETRYDECK_APP_ID` is set at build time. Creating the account is Jan's outward step.
 - If Jan disagrees: none needed. Set the ID and rebuild.
+
+## Series: who counts as the same side
+- Question: how does a rematch know it continues the same series?
+- Chosen: sides are matched by normalised name, so a rematch with the same names in any order continues it. A blank name falls back to its position. Three sides at 1–1–1 play on, still as a bella.
+- If Jan disagrees: match by position instead (one line in `series.ts`).
+
+## Re bello and Napola fields are optional on old rounds
+- Question: how do rounds saved before these fields existed score?
+- Chosen: missing, null or 'none' all score 0, so saved matches still load and score as before.
+
+## iOS shell settings
+- Chosen: no native inset (`contentInset: 'never'`), because the CSS pads for the safe area. Scrolling stays on. Portrait only, iPhone only, iOS 16+. Keep-awake is a few lines of Swift (`KeepAwakePlugin.swift`), not a community plugin.
+- Swift Package Manager also fetched `ion-ios-filesystem` 2.0.1 from GitHub for the filesystem plugin. It is pinned in `Package.resolved`, but the npm cooldown does not cover it.
+- `npm audit` reports a high-severity `tar` advisory through `@capacitor/cli`, which only runs at dev time. Left alone, because `audit fix` would move pinned versions past the cooldown. Revisit when Capacitor 9.2 clears the 7-day window.
