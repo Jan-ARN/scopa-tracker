@@ -1,0 +1,602 @@
+import './style.css';
+import { CATS, PRIM, PRIM_PTS, SUITS, gameResult, leadOf, maxScopa, primiera, sanity, scoreRound, totals, type Warning } from './core/scoring';
+import type { Category, CategoryWinner, MatchState, PrimieraCell, PrimieraTable, Round, Side } from './core/types';
+import { T, warningText } from './i18n';
+import { RULES } from './rules';
+import { endmark, hand, installSprites, spr, type SpriteId } from './sprites';
+import { applyTheme, isThemeMenuOpen, renderTheme, setTheme, setThemeMenu } from './theme';
+
+const KEY = 'scopa-tracker-v3';
+const SHORT = matchMedia('(max-height: 900px)'); // same breakpoint as the tight-spacing CSS
+const COLORS = 8;
+const CAT_ICON: Record<Category, SpriteId> = { carte: 'cards', denari: 'denari', settebello: 'seven', primiera: 'crown' };
+
+interface Setup { sides: Side[]; target: number; teams: boolean }
+
+interface Ui {
+  tab: 'game' | 'rules';
+  setup: Setup | null;
+  draft: Round | null;
+  editIndex: number | null;
+  confirmDel: boolean;
+  calc: PrimieraTable | null;
+  calcCell: [number, number] | null;
+  popIdx: number;
+  picked: [string, number | 'tie'] | null;
+  viewKey: string;
+  shownTot: number[] | null;
+  undo: string | null;
+  dismissed: string[];
+  lastLead?: number;
+  sheetWarns: Warning[];
+  sheetEnter: boolean;
+  lastPts: number[] | null;
+  lastDone: boolean[] | null;
+  bumpPrev: number[] | null;
+  stepIdx: number;
+  grow: string | null;
+  enterT?: number;
+  parked: Round | null;
+}
+
+/* ---------- state ---------- */
+function load(): MatchState | null { try { const s = JSON.parse(localStorage.getItem(KEY)!); return s && Array.isArray(s.sides) ? s : null; } catch { return null; } }
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
+const freshState = (): MatchState => ({ lang: 'de', target: 11, sides: [], rounds: [], live: [] });
+const blankRound = (n: number, scope?: number[]): Round => ({ scope: scope ? scope.slice() : Array(n).fill(0), carte: null, denari: null, settebello: null, primiera: null });
+const blankSetup = (): Setup => ({ sides: [{ name: '', color: 0 }, { name: '', color: 1 }], target: 11, teams: false });
+
+let S: MatchState = load() || freshState();
+const ui: Ui = { tab: 'game', setup: S.sides.length ? null : blankSetup(), draft: null, editIndex: null, confirmDel: false, calc: null, calcCell: null,
+  popIdx: -1, picked: null, viewKey: '', shownTot: null, undo: null, dismissed: [],
+  sheetWarns: [], sheetEnter: false, lastPts: null, lastDone: null, bumpPrev: null, stepIdx: -1, grow: null, parked: null };
+const t = () => T[S.lang] || T.de;
+
+installSprites();
+applyTheme();
+
+/* ---------- motion: things that appear or leave grow and shrink in place instead of jumping ---------- */
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EASE = 'cubic-bezier(.2, .8, .2, 1)';
+function expand(el: HTMLElement | null) {
+  if (!el || calm()) return;
+  const cs = getComputedStyle(el), h = el.offsetHeight, mb = cs.marginBottom;
+  el.style.overflow = 'hidden';
+  el.animate([{ height: '0px', marginBottom: '0px', opacity: 0, transform: 'translateY(-6px)' }, { height: h + 'px', marginBottom: mb, opacity: 1, transform: 'none' }],
+    { duration: 300, easing: EASE });
+  setTimeout(() => { el.style.overflow = ''; }, 320);
+}
+function collapse(el: HTMLElement | null, done?: () => void) {
+  if (!el || calm()) { done?.(); return; }
+  if (el.dataset.leaving) return;
+  el.dataset.leaving = '1';
+  let over = false; const fin = () => { if (!over) { over = true; done?.(); } };
+  const cs = getComputedStyle(el);
+  el.style.overflow = 'hidden'; el.style.pointerEvents = 'none';
+  el.animate([{ height: el.offsetHeight + 'px', marginBottom: cs.marginBottom, opacity: 1 }, { height: '0px', marginBottom: '0px', opacity: 0, transform: 'translateY(-4px)' }],
+    { duration: 240, easing: 'cubic-bezier(.4, 0, .7, .2)', fill: 'forwards' }).onfinish = fin;
+  setTimeout(fin, 320); // finish even if the animation never reports back (backgrounded tab)
+}
+const warnHtml = (w: Warning) => `<p class="warn" data-k="${w.key}"><i aria-hidden="true">!</i><span>${esc(warningText(t(), w, nameOf))}</span><button data-act="warn-x" data-v="${w.key}" aria-label="${t().warnX}">✕</button></p>`;
+// diff the notes in a box: keep the ones that stay, grow in new ones, shrink away the rest
+function syncWarns(box: HTMLElement | null, warns: Warning[], animate = true) {
+  if (!box) return;
+  const want = new Map(warns.map(w => [w.key, w]));
+  ([...box.children] as HTMLElement[]).forEach(el => {
+    if (el.dataset.leaving) return;
+    const w = want.get(el.dataset.k!);
+    if (!w) { animate ? collapse(el, () => el.remove()) : el.remove(); return; }
+    const tmp = document.createElement('div'); tmp.innerHTML = warnHtml(w);
+    el.querySelector('span')!.textContent = tmp.querySelector('span')!.textContent;
+    want.delete(el.dataset.k!);
+  });
+  want.forEach(w => {
+    const tmp = document.createElement('div'); tmp.innerHTML = warnHtml(w);
+    const el = tmp.firstElementChild as HTMLElement; box.appendChild(el);
+    if (animate) expand(el);
+  });
+}
+// a re-render builds a fresh empty box; move the old one in so its notes can animate out
+function adoptBox(id: string, old: HTMLElement | null) {
+  const fresh = document.getElementById(id);
+  if (old && fresh) { fresh.replaceWith(old); return old; }
+  return fresh;
+}
+const liveWarns = () => sanity({ scope: S.live }, null, S.sides.length, S.teams).filter(w => !ui.dismissed.includes(w.key));
+const matchTotals = () => totals(S.rounds, S.sides.length);
+const result = (tot: number[]) => gameResult(tot, S.target);
+const winnerOf = (tot: number[]) => { const r = result(tot); return r && 'winner' in r ? r.winner : null; };
+
+/* ---------- helpers ---------- */
+const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const colIdx = (i: number) => (S.sides[i]?.color ?? i) % COLORS;
+const col = (i: number) => `var(--s${colIdx(i) + 1})`;
+const suitOf = (i: number) => SUITS[colIdx(i) % 4];
+const nameOf = (i: number) => S.sides[i].name || t().namePh(i + 1, S.teams);
+const sw = (c: string) => `<span class="swatch" style="--c:${c}"></span>`;
+
+/* ---------- views ---------- */
+function gameView() {
+  const L = t();
+  const tot = matchTotals();
+  const res = result(tot);
+  const n = S.sides.length;
+  const winner = res && 'winner' in res ? res.winner : null;
+  const over = winner != null;
+  const cur = liveTotals();
+  const lead = leadOf(cur);
+  const prev = ui.shownTot && ui.shownTot.length === n ? ui.shownTot : cur;
+  let html = '';
+
+  if (over) {
+    html += `<div class="winbox" style="--c:${col(winner)}">${spr('crown', 4)}<strong>${esc(L.wins(nameOf(winner)))}</strong>
+      <span>${L.finalScore} ${tot.join(' : ')}</span>
+      <div class="row-btns"><button class="btn primary" data-act="rematch">${L.rematch}</button><button class="btn" data-act="new-game">${L.newGame}</button></div></div>`;
+  } else if (res && 'tie' in res) {
+    html += `<div class="note">${spr('crown', 1)}<p>${esc(L.tieTop(res.tie.map(nameOf).join(', ')))}</p></div>`;
+  }
+
+  html += `<div class="meta"><span class="roundpill">${spr('cards', 1)}<b>${L.roundN(S.rounds.length + (over ? 0 : 1))}</b></span><span class="eyebrow">${L.playTo(S.target)}</span></div>`;
+
+  html += `<div class="table ${n >= 5 || (n >= 3 && SHORT.matches) ? 'dense' : ''}">` + S.sides.map((_, i) => {
+    return `
+    <div class="pcard ${lead === i ? 'lead' : ''}" id="pcard-${i}" style="--c:${col(i)}">
+      <div class="tile">${spr(suitOf(i), 2)}</div>
+      <div class="pinfo">
+        <div class="pname">${pname(i, lead === i, ui.lastLead !== i)}</div>
+        <div class="psub">${psub(i, cur)}</div>
+      </div>
+      <div class="pscore" id="score-${i}">${prev[i]}</div>
+      <button class="addscopa" data-act="scopa" data-i="${i}" ${over ? 'disabled' : ''}>${spr('broom', 2)}${L.addScopa}</button>
+      <div class="pbar"><i id="bar-${i}" style="width:${Math.min(100, prev[i] / S.target * 100)}%"></i></div>
+    </div>`;
+  }).join('') + '</div>';
+
+  if (!over) html += `<div class="warns" id="live-warns" role="status"></div>`;
+  if (!over) html += `<button class="btn primary block" data-act="open-round">${spr('seven', 1)}${L.endRound}</button>`;
+
+  if (S.rounds.length) {
+    html += `<div class="meta" style="margin-top:8px"><span class="eyebrow">${L.history}</span></div>`;
+    const rows = S.rounds.map((r, ri) => {
+      const p = scoreRound(r, n);
+      return `<tr data-act="edit-round" data-i="${ri}" tabindex="0"><td>${ri + 1}</td>${p.map(v => `<td class="${v ? '' : 'zero'}">${v ? '+' + v : '0'}</td>`).join('')}<td class="edit">›</td></tr>`;
+    }).join('');
+    html += `<div class="hist"><table>
+      <thead><tr><th>#</th>${S.sides.map((_, i) => `<th><span>${sw(col(i))}${esc(nameOf(i))}</span></th>`).join('')}<th></th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr><td>${L.total}</td>${tot.map(v => `<td>${v}</td>`).join('')}<td></td></tr></tfoot>
+    </table></div>`;
+  }
+  if (!over) html += `<button class="btn ghost" data-act="new-game">${L.newGame}</button>`;
+  html += endmark();
+  ui.lastLead = lead;
+  return html;
+}
+
+const liveTotals = () => matchTotals().map((v, i) => v + (S.live[i] || 0));
+const pname = (i: number, lead: boolean, isNew: boolean) => `<span>${esc(nameOf(i))}</span>${lead ? spr('crown', 1, isNew ? 'new' : '') : ''}`;
+function psub(i: number, tot: number[]) {
+  const L = t(), sc = S.live[i] || 0;
+  if (!sc) return `<span>${L.toGo(S.target - tot[i])}</span>`;
+  const pips = sc <= 5
+    ? Array.from({ length: sc }, (_, k) => spr('broom', 1, k === sc - 1 && ui.popIdx === i ? 'new' : '')).join('')
+    : spr('broom', 1, ui.popIdx === i ? 'new' : '') + `<span class="num">× ${sc}</span>`;
+  const over = sc > Math.min(18, maxScopa(S.sides.length, S.teams));
+  return `<span class="pips ${over ? 'over' : ''}" aria-label="${L.scopeLbl}: ${sc}">${pips}</span><button class="undo" data-act="unscopa" data-i="${i}" aria-label="${L.undo}">−</button>`;
+}
+// scopa taps only touch their own row, so the card never gets rebuilt mid-animation
+function patchLive(i: number) {
+  const el = document.querySelector(`#pcard-${i} .psub`);
+  if (!el) { render(); return; }
+  const cur = liveTotals();
+  el.innerHTML = psub(i, cur);
+  ui.popIdx = -1;
+  const lead = leadOf(cur);
+  if (lead !== ui.lastLead) {
+    S.sides.forEach((_, k) => {
+      const card = document.getElementById('pcard-' + k);
+      card?.classList.toggle('lead', lead === k);
+      if (card && (k === lead || k === ui.lastLead)) card.querySelector('.pname')!.innerHTML = pname(k, lead === k, true);
+    });
+    ui.lastLead = lead;
+  }
+  animateScores(false);
+  syncWarns(document.getElementById('live-warns'), liveWarns());
+}
+function setupView() {
+  const L = t(), d = ui.setup!;
+  const running = S.sides.length && (S.rounds.length || S.live.some(Boolean));
+  return `
+    <div class="hero"><h2>${L.setupTitle}</h2>${hand()}</div>
+    <div class="field">
+      <span class="eyebrow">${L.sides}</span>
+      <div class="setup-rows">${d.sides.map((s, i) => `
+        <div class="setup-row" id="setup-row-${i}">
+          <button class="colorbtn" style="--c:var(--s${s.color % COLORS + 1})" data-act="setup-color" data-i="${i}" aria-label="${L.color}">${spr(SUITS[s.color % 4], 2)}</button>
+          <input class="text" id="setup-name-${i}" data-in="setup-name" data-i="${i}" value="${esc(s.name)}" placeholder="${esc(L.namePh(i + 1, d.teams))}" autocomplete="off" autocapitalize="words" enterkeyhint="next">
+          <button class="iconbtn" data-act="setup-remove" data-i="${i}" aria-label="${L.remove}" ${d.sides.length <= 2 ? 'disabled' : ''}>×</button>
+        </div>`).join('')}</div>
+      ${d.sides.length < 8 ? `<button class="addrow" data-act="setup-add">+ ${L.addSide(d.teams)}</button>` : ''}
+      <div class="setup-foot"><p class="hint">${L.sidesHint}</p><button class="teamtoggle ${d.teams ? 'on' : ''}" data-act="setup-teams" aria-pressed="${!!d.teams}"><span class="check"></span>${L.teams}</button></div>
+    </div>
+    <div class="field">
+      <span class="eyebrow">${L.target}</span>
+      <div class="chips">${[11, 16, 21].map(v => `<button class="chip target-chip ${d.target === v ? 'on' : ''}" style="--c:var(--accent)" data-act="setup-target" data-v="${v}">${v}</button>`).join('')}</div>
+    </div>
+    <button class="btn primary block" data-act="setup-start">${L.start}</button>
+    ${running ? `<p class="hint" style="text-align:center">${L.replaceWarn}</p>` : ''}
+    ${S.sides.length ? `<button class="btn ghost" data-act="setup-cancel">${L.cancel}</button>` : ''}`;
+}
+
+function chips(cat: Category, cur: CategoryWinner, allowTie: boolean) {
+  const L = t();
+  const pop = (v: number | 'tie') => ui.picked && ui.picked[0] === cat && ui.picked[1] === v ? 'pop' : '';
+  return `<div class="chips">${S.sides.map((_, i) => `<button class="chip ${cur === i ? 'on' : ''} ${pop(i)}" style="--c:${col(i)}" data-act="pick" data-cat="${cat}" data-v="${i}"><span class="check"></span>${esc(nameOf(i))}</button>`).join('')}
+    ${allowTie ? `<button class="chip muted ${cur === 'tie' ? 'on' : ''} ${pop('tie')}" data-act="pick" data-cat="${cat}" data-v="tie"><span class="check"></span>${L.tie}</button>` : ''}</div>`;
+}
+
+function calcBlock() {
+  const L = t(), calc = ui.calc!;
+  const { prim, winner } = primiera(calc);
+  const open = ui.calcCell;
+  const cell = (i: number, si: number) => {
+    const c = calc[i][si], on = open && open[0] === i && open[1] === si;
+    return `<button class="pcell ${c ? c === '-' ? 'none' : '' : 'empty'} ${on ? 'on' : ''}" data-act="pcell" data-i="${i}" data-s="${si}" aria-label="${esc(nameOf(i))} – ${L.suit[SUITS[si]]}">
+      ${spr(SUITS[si], 1)}<span>${c === '-' ? `<b>${L.noneShort}</b>` : c ? `<b>${L.card[c]}</b><small>${PRIM_PTS[c]}</small>` : `<b>${L.none}</b>`}</span></button>`;
+  };
+  const picker = (i: number, si: number) => {
+    const owner = (c: PrimieraCell) => calc.findIndex((row, k) => k !== i && row[si] === c);
+    return `<div class="picker" style="--c:${col(i)}">
+      <p class="picker-title">${spr(SUITS[si], 1)}${esc(L.pickTitle(L.suit[SUITS[si]], nameOf(i)))}</p>
+      <div class="picker-grid">${PRIM.map(([c, pts]) => {
+        const o = owner(c), mine = calc[i][si] === c;
+        return `<button class="pcard-opt ${mine ? 'on' : ''}" data-act="pcard" data-i="${i}" data-s="${si}" data-v="${c}" ${o >= 0 ? `disabled title="${esc(nameOf(o))}"` : ''}>
+          <b>${L.card[c]}</b><small>${L.cardIt[c] || ''}</small><em>${pts}</em>${o >= 0 ? `<i style="--c:${col(o)}"></i>` : ''}</button>`;
+      }).join('')}
+        <button class="pcard-opt none ${calc[i][si] === '-' ? 'on' : ''}" data-act="pcard" data-i="${i}" data-s="${si}" data-v="-">${L.noCard}</button>
+      </div></div>`;
+  };
+  return `<div class="prim">${S.sides.map((_, i) => `
+    <div class="prim-side ${winner === i ? 'best' : ''}" style="--c:${col(i)}">
+      <div class="prim-top">${sw(col(i))}<span class="rname">${esc(nameOf(i))}</span><span class="prim-flag">${prim[i].missing ? L.missingSuit : ''}</span><span class="prim-total">${prim[i].sum}</span></div>
+      <div class="prim-grid">${SUITS.map((_su, si) => cell(i, si)).join('')}</div>
+      ${open && open[0] === i ? picker(i, open[1]) : ''}
+    </div>`).join('')}
+    <p class="prim-key">${L.primKey}</p></div>`;
+}
+
+function sheetView() {
+  const L = t(), d = ui.draft!, n = S.sides.length;
+  const roundNo = ui.editIndex != null ? ui.editIndex + 1 : S.rounds.length + 1;
+  const pts = scoreRound(d, n);
+  const all = matchTotals();
+  const base = ui.editIndex != null ? all.map((v, i) => v - scoreRound(S.rounds[ui.editIndex!], n)[i]) : all;
+  // a new round starts from what the cards show (saved points plus live scopas)
+  const from = ui.editIndex != null ? base : liveTotals();
+  const names: Record<Category, string> = { carte: 'Carte', denari: 'Denari', settebello: 'Settebello', primiera: 'Primiera' };
+  const openN = CATS.filter(k => d[k] == null).length;
+  ui.sheetWarns = sanity(d, ui.calc, n, S.teams).filter(w => !ui.dismissed.includes(w.key));
+  const cat = (key: Category, sub: string, extra = '', tie = true, body = '') => `
+    <section class="cat ${d[key] != null ? 'done' : ''}">
+      <div class="cat-head"><div>${spr(CAT_ICON[key], 2)}<div><h3>${names[key]}</h3><span class="sub">${sub}</span></div></div>${extra}</div>
+      ${chips(key, d[key], tie)}${body}
+    </section>`;
+  return `
+  <div class="sheet-top" id="sheet-top"><div class="grabber" aria-hidden="true"></div>
+  <div class="sheet-head"><h2>${ui.editIndex != null ? L.editRound(roundNo) : L.sheetTitle(roundNo)}</h2><button class="btn ghost" data-act="close-sheet">${L.close}</button></div></div>
+  <div class="sheet-body ${ui.sheetEnter ? 'enter' : ''}" id="sheet-body">
+    <section class="cat done scope-cat">
+      <div class="cat-head"><div>${spr('broom', 2)}<div><h3>Scope</h3><span class="sub">${L.scopeSub}</span></div></div></div>
+      <div class="rows">${S.sides.map((_, i) => `
+        <div class="row">${sw(col(i))}<span class="rname">${esc(nameOf(i))}</span>
+          <div class="stepper"><button data-act="scope" data-i="${i}" data-v="-1" aria-label="−">−</button><output class="${ui.stepIdx === i ? 'bump' : ''}">${d.scope[i]}</output><button data-act="scope" data-i="${i}" data-v="1" aria-label="+">+</button></div>
+        </div>`).join('')}</div>
+    </section>
+    ${cat('carte', L.carteSub)}
+    ${cat('denari', L.denariSub)}
+    ${cat('settebello', L.settebelloSub, '', false)}
+    ${cat('primiera', L.primieraSub, `<button class="link" data-act="calc">${ui.calc ? L.calcClose : L.calcOpen}</button>`, true, ui.calc ? calcBlock() : '')}
+    ${ui.editIndex != null ? (ui.confirmDel
+      ? `<div class="confirm"><span>${L.delSure}</span><button class="btn danger" data-act="del-yes">${L.yesDel}</button><button class="btn ghost" data-act="del-no">${L.cancel}</button></div>`
+      : `<button class="btn ghost danger" data-act="del-round">${L.del}</button>`) : ''}
+  </div>
+  <div class="sheet-foot">
+    <div class="warns" id="sheet-warns" role="status"></div>
+    <div class="progress-row"><div class="progress" aria-hidden="true">${CATS.map((k, j) => `<i class="${d[k] != null ? 'done' : ''} ${d[k] != null && ui.lastDone && !ui.lastDone[j] ? 'new' : ''}"></i>`).join('')}</div><span class="${openN ? 'open' : 'ok'}">${openN ? L.stillOpen(openN) : L.allSet}</span></div>
+    <div class="preview">${S.sides.map((_, i) => `<span class="${pts[i] ? 'up' : ''}" style="--c:${col(i)}">${sw(col(i))}<em>${esc(nameOf(i))}</em><span class="tot">${from[i]}</span><span class="arrow">→</span><b class="${ui.bumpPrev && pts[i] !== ui.bumpPrev[i] ? 'bump' : ''}">${base[i] + pts[i]}</b></span>`).join('')}</div>
+    <button class="btn primary block" data-act="save-round">${ui.editIndex != null ? L.saveChanges : L.save}</button>
+  </div>`;
+}
+
+/* ---------- render ---------- */
+function render() {
+  const L = t();
+  document.documentElement.lang = S.lang;
+  document.getElementById('lang')!.dataset.v = S.lang;
+  document.getElementById('lang-de')!.classList.toggle('on', S.lang === 'de');
+  document.getElementById('lang-en')!.classList.toggle('on', S.lang === 'en');
+  document.getElementById('tabs')!.dataset.v = ui.tab;
+  document.getElementById('tab-game')!.classList.toggle('on', ui.tab === 'game');
+  document.getElementById('tab-rules')!.classList.toggle('on', ui.tab === 'rules');
+  document.getElementById('tab-game-l')!.textContent = L.game;
+  document.getElementById('tab-rules-l')!.textContent = L.rules;
+  renderTheme(L);
+
+  const key = ui.tab === 'rules' ? 'rules-' + S.lang : ui.setup ? 'setup' : 'game';
+  const view = document.getElementById('view')!;
+  const toRules = key.startsWith('rules'), wasRules = ui.viewKey.startsWith('rules');
+  const dir = toRules && !wasRules ? ' from-r' : !toRules && wasRules ? ' from-l' : '';
+  const same = key === ui.viewKey, oldBox = same ? document.getElementById('live-warns') : null;
+  view.className = 'stack' + (same ? '' : ' enter' + dir);
+  view.innerHTML = ui.tab === 'rules' ? RULES[S.lang]() : ui.setup ? setupView() : gameView();
+  syncWarns(adoptBox('live-warns', oldBox), liveWarns(), same);
+  if (!same) { clearTimeout(ui.enterT); ui.enterT = setTimeout(() => { if (ui.viewKey === key) view.className = 'stack'; }, 900); }
+  if (ui.grow) { expand(document.querySelector<HTMLElement>(ui.grow)); ui.grow = null; }
+  ui.viewKey = key;
+  ui.popIdx = -1;
+
+  if (key === 'game') animateScores();
+  syncWakeLock();
+}
+
+function animateScores(gain = true) {
+  const cur = liveTotals();
+  const prev = ui.shownTot && ui.shownTot.length === cur.length ? ui.shownTot : cur;
+  ui.shownTot = cur;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    cur.forEach((v, i) => {
+      const bar = document.getElementById('bar-' + i);
+      if (bar) bar.style.width = Math.min(100, v / S.target * 100) + '%';
+      const el = document.getElementById('score-' + i);
+      if (!el) return;
+      if (v === prev[i]) { el.textContent = String(v); return; }
+      if (gain && v > prev[i]) document.getElementById('pcard-' + i)?.classList.add('gain');
+      const from = prev[i], t0 = performance.now(), dur = 450;
+      el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+      const step = (now: number) => {
+        const p = Math.min(1, (now - t0) / dur);
+        el.textContent = String(Math.round(from + (v - from) * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }));
+}
+
+function renderSheet() {
+  const panel = document.getElementById('sheet-panel')!;
+  const before = ui.lastPts;
+  const prev = document.getElementById('sheet-body')?.scrollTop || 0;
+  ui.bumpPrev = before;
+  const oldBox = ui.sheetEnter ? null : document.getElementById('sheet-warns');
+  panel.innerHTML = sheetView();
+  syncWarns(adoptBox('sheet-warns', oldBox), ui.sheetWarns, !ui.sheetEnter);
+  const body = document.getElementById('sheet-body')!;
+  if (ui.grow) {
+    const g = panel.querySelector<HTMLElement>(ui.grow), top = ui.grow === '.prim';
+    expand(g);
+    // the calculator scrolls its section to the top; a picker only as far as needed
+    setTimeout(() => {
+      if (!g?.isConnected) return;
+      if (!top) { g.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); return; }
+      const y = body.scrollTop + g.closest('.cat')!.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+      body.scrollTo({ top: y, behavior: calm() ? 'auto' : 'smooth' });
+    }, 330);
+    ui.grow = null;
+  }
+  body.scrollTop = prev;
+  ui.lastPts = scoreRound(ui.draft!, S.sides.length);
+  ui.lastDone = CATS.map(k => ui.draft![k] != null);
+  ui.picked = null; ui.stepIdx = -1; ui.sheetEnter = false; ui.bumpPrev = null;
+}
+function openSheet(draft: Round, editIndex: number | null) {
+  ui.draft = draft; ui.editIndex = editIndex; ui.confirmDel = false; ui.calc = null; ui.calcCell = null; ui.sheetEnter = true; ui.lastPts = null; ui.lastDone = null;
+  const sheet = document.getElementById('sheet')!;
+  renderSheet();
+  document.getElementById('sheet-body')!.scrollTop = 0;
+  sheet.hidden = false;
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => requestAnimationFrame(() => sheet.classList.add('open')));
+}
+function closeSheet(saved?: boolean) {
+  const sheet = document.getElementById('sheet')!;
+  // a new round closed without saving stays parked, so a stray tap on the backdrop loses nothing
+  if (!saved && ui.editIndex == null && ui.draft && CATS.some(k => ui.draft![k] != null)) ui.parked = ui.draft;
+  ui.draft = null;
+  const panel = document.getElementById('sheet-panel')!; panel.style.transform = ''; panel.classList.remove('dragging');
+  sheet.classList.remove('open');
+  document.body.style.overflow = '';
+  setTimeout(() => { if (!ui.draft) sheet.hidden = true; }, 380);
+}
+
+let toastTimer: number | undefined;
+function toast(msg: string, withUndo: boolean) {
+  const el = document.getElementById('toast')!, btn = document.getElementById('toast-btn')!;
+  document.getElementById('toast-msg')!.textContent = msg;
+  btn.hidden = !withUndo; btn.textContent = t().undoBtn;
+  if (!withUndo) ui.undo = null;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.classList.remove('show'); ui.undo = null; }, withUndo ? 5000 : 2200);
+}
+
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  box.innerHTML = Array.from({ length: 48 }, (_, k) => `<i style="left:${Math.random() * 100}%;--c:var(--s${k % 4 + 1});--d:${1.6 + Math.random() * 1.4}s;--delay:${Math.random() * .5}s;--dx:${(Math.random() - .5) * 120}px;--r:${(Math.random() - .5) * 720}deg"></i>`).join('');
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 3800);
+}
+
+function scopaFx(i: number) {
+  const card = document.getElementById('pcard-' + i);
+  if (!card) return;
+  const btn = card.querySelector('.addscopa');
+  card.classList.remove('flash'); btn?.classList.remove('sweep');
+  void card.offsetWidth;
+  card.classList.add('flash'); btn?.classList.add('sweep');
+  const f = document.createElement('span');
+  f.className = 'floater'; f.textContent = '+1';
+  card.appendChild(f);
+  setTimeout(() => f.remove(), 900);
+}
+
+/* keep the screen on while a game is on the table */
+let wakeLock: WakeLockSentinel | null = null;
+async function syncWakeLock() {
+  const want = ui.tab === 'game' && !ui.setup && S.sides.length && document.visibilityState === 'visible';
+  try {
+    if (want && !wakeLock && 'wakeLock' in navigator) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    else if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { wakeLock = null; }
+}
+document.addEventListener('visibilitychange', syncWakeLock);
+
+/* ---------- events ---------- */
+// tapping anywhere else closes the theme menu (pointerdown: iOS sends no click for taps on plain areas)
+document.addEventListener('pointerdown', e => { if (isThemeMenuOpen() && !(e.target as Element).closest('#themer')) setThemeMenu(false); });
+document.addEventListener('click', e => {
+  const el = (e.target as Element).closest<HTMLElement>('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act, v = el.dataset.v!, i = +el.dataset.i!;
+  const d = ui.draft!, L = t();
+  switch (act) {
+    case 'lang': S.lang = v as MatchState['lang']; persist(); render(); if (ui.draft) renderSheet(); return;
+    case 'theme-menu': setThemeMenu(!isThemeMenuOpen()); return;
+    case 'theme': setTheme(v, L); return;
+    case 'tab': if (ui.tab === v) return; ui.tab = v as Ui['tab']; render(); window.scrollTo(0, 0); return;
+    case 'scopa': S.live[i] = (S.live[i] || 0) + 1; ui.popIdx = i; persist(); patchLive(i); scopaFx(i); return;
+    case 'unscopa': S.live[i] = Math.max(0, (S.live[i] || 0) - 1); persist(); patchLive(i); return;
+    case 'new-game': ui.setup = { sides: S.sides.map(s => ({ ...s })), target: S.target, teams: false }; ui.tab = 'game'; render(); window.scrollTo(0, 0); return;
+    case 'rematch': S.rounds = []; S.live = S.sides.map(() => 0); ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); return;
+    case 'setup-add': {
+      const setup = ui.setup!, used = setup.sides.map(s => s.color);
+      let c = 0; while (used.includes(c) && c < COLORS - 1) c++;
+      setup.sides.push({ name: '', color: c }); ui.grow = `#setup-row-${setup.sides.length - 1}`; render();
+      document.getElementById(`setup-name-${setup.sides.length - 1}`)?.focus();
+      return;
+    }
+    case 'setup-remove': {
+      const side = ui.setup!.sides[i], row = document.getElementById('setup-row-' + i);
+      if (!side || row?.dataset.leaving || ui.setup!.sides.length - document.querySelectorAll('.setup-row[data-leaving]').length <= 2) return;
+      collapse(row, () => { if (!ui.setup) return; ui.setup.sides = ui.setup.sides.filter(x => x !== side); render(); });
+      return;
+    }
+    case 'setup-color': ui.setup!.sides[i].color = (ui.setup!.sides[i].color + 1) % COLORS; render(); return;
+    case 'setup-teams': ui.setup!.teams = !ui.setup!.teams; render(); return;
+    case 'setup-target': ui.setup!.target = +v; render(); return;
+    case 'setup-cancel': ui.setup = null; render(); return;
+    case 'setup-start': {
+      const setup = ui.setup!;
+      S = { lang: S.lang, target: setup.target, teams: !!setup.teams, sides: setup.sides.map((s, k) => ({ name: s.name.trim() || L.namePh(k + 1, setup.teams), color: s.color })), rounds: [], live: setup.sides.map(() => 0) };
+      ui.setup = null; ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); window.scrollTo(0, 0); return;
+    }
+    case 'open-round': openSheet(ui.parked ? { ...ui.parked, scope: S.live.slice() } : blankRound(S.sides.length, S.live), null); return;
+    case 'edit-round': openSheet(JSON.parse(JSON.stringify(S.rounds[i])), i); return;
+    case 'close-sheet': closeSheet(); return;
+    case 'scope': d.scope[i] = Math.max(0, d.scope[i] + +v); ui.stepIdx = i; renderSheet(); return;
+    case 'pick': {
+      const val = v === 'tie' ? 'tie' : +v, cat = el.dataset.cat as Category, picks = d as Record<Category, CategoryWinner>;
+      picks[cat] = picks[cat] === val ? null : val; ui.picked = [cat, val]; renderSheet(); return;
+    }
+    case 'calc':
+      if (ui.calc) { collapse(document.querySelector<HTMLElement>('.prim'), () => { if (!ui.draft) return; ui.calc = null; ui.calcCell = null; renderSheet(); }); return; }
+      ui.calc = S.sides.map(() => ['', '', '', '']); ui.calcCell = [0, 0]; ui.grow = '.prim'; renderSheet(); return;
+    case 'pcell': {
+      const si = +el.dataset.s!, cur = ui.calcCell;
+      if (cur && cur[0] === i && cur[1] === si) { collapse(document.querySelector<HTMLElement>('.picker'), () => { if (!ui.draft) return; ui.calcCell = null; renderSheet(); }); return; }
+      ui.calcCell = [i, si]; if (!cur || cur[0] !== i) ui.grow = '.picker'; renderSheet(); return;
+    }
+    case 'pcard': {
+      const si = +el.dataset.s!, calc = ui.calc!;
+      calc[i][si] = v as PrimieraCell;
+      // the best coin being the 7 means this side holds the settebello
+      if (si === 0 && v === '7' && d.settebello == null) { d.settebello = i; ui.picked = ['settebello', i]; }
+      const next = calc[i].findIndex((c, k) => k > si && !c);
+      ui.calcCell = next >= 0 ? [i, next] : (i + 1 < S.sides.length && calc[i + 1].some(c => !c) ? [i + 1, calc[i + 1].findIndex(c => !c)] : null);
+      if (ui.calcCell && ui.calcCell[0] !== i) ui.grow = '.picker';
+      const { winner } = primiera(calc);
+      if (winner != null) { d.primiera = winner; ui.picked = ['primiera', winner]; }
+      renderSheet(); return;
+    }
+    case 'save-round': {
+      const before = JSON.stringify(S);
+      const wasOver = winnerOf(matchTotals()) != null;
+      const no = ui.editIndex != null ? ui.editIndex + 1 : S.rounds.length + 1;
+      if (ui.editIndex != null) S.rounds[ui.editIndex] = d;
+      else { S.rounds.push(d); S.live = S.sides.map(() => 0); ui.dismissed = []; ui.parked = null; }
+      persist(); closeSheet(true); render();
+      ui.undo = before; toast(L.saved(no), true);
+      if (!wasOver && winnerOf(matchTotals()) != null) { window.scrollTo({ top: 0, behavior: 'smooth' }); confetti(); }
+      return;
+    }
+    case 'toast-undo': if (ui.undo) { S = JSON.parse(ui.undo); ui.undo = null; persist(); render(); toast(L.undone, false); } return;
+    case 'warn-x': {
+      ui.dismissed.push(v);
+      const box = el.closest<HTMLElement>('.warns')!;
+      syncWarns(box, box.id === 'sheet-warns' ? ui.sheetWarns.filter(w => w.key !== v) : liveWarns());
+      if (box.id === 'sheet-warns') ui.sheetWarns = ui.sheetWarns.filter(w => w.key !== v);
+      return;
+    }
+    case 'del-round': ui.confirmDel = true; renderSheet(); return;
+    case 'del-no': ui.confirmDel = false; renderSheet(); return;
+    case 'del-yes': { const before = JSON.stringify(S); S.rounds.splice(ui.editIndex!, 1); persist(); closeSheet(true); render(); ui.undo = before; toast(L.deleted, true); return; }
+  }
+});
+
+// drag the sheet down by its top bar to close it
+{
+  const panel = document.getElementById('sheet-panel')!;
+  let y0: number | null = null, dy = 0, t0 = 0;
+  panel.addEventListener('touchstart', e => {
+    const target = e.target as Element;
+    if (!target.closest('#sheet-top') || target.closest('button')) return;
+    y0 = e.touches[0].clientY; dy = 0; t0 = performance.now(); panel.classList.add('dragging');
+  }, { passive: true });
+  panel.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    panel.style.transform = `translateY(${dy}px)`;
+  }, { passive: true });
+  const end = () => {
+    if (y0 == null) return;
+    const fast = dy / (performance.now() - t0) > .5;
+    y0 = null; panel.classList.remove('dragging');
+    if (dy > 110 || (fast && dy > 30)) closeSheet(); else panel.style.transform = '';
+  };
+  panel.addEventListener('touchend', end); panel.addEventListener('touchcancel', end);
+}
+
+document.addEventListener('keydown', e => {
+  const target = e.target as HTMLElement;
+  if ((e.key === 'Enter' || e.key === ' ') && target.matches('tr[data-act]')) { e.preventDefault(); target.click(); }
+  if (e.key === 'Escape' && isThemeMenuOpen()) setThemeMenu(false);
+  if (e.key === 'Escape' && ui.draft) closeSheet();
+  if (e.key === 'Enter' && target.dataset.in === 'setup-name') {
+    e.preventDefault();
+    const next = document.getElementById(`setup-name-${+target.dataset.i! + 1}`);
+    next ? next.focus() : target.blur();
+  }
+});
+
+document.addEventListener('input', e => {
+  const el = e.target as HTMLInputElement;
+  if (el.dataset.in === 'setup-name') ui.setup!.sides[+el.dataset.i!].name = el.value;
+});
+
+document.getElementById('tab-game-i')!.innerHTML = spr('tabGame', 1);
+document.getElementById('tab-rules-i')!.innerHTML = spr('tabRules', 1);
+// show the page once the font is in, or after 400 ms at the latest
+const bootWaits: Promise<unknown>[] = [new Promise(r => setTimeout(r, 400))];
+if (document.fonts) bootWaits.unshift(document.fonts.load('700 16px "Instrument Sans Variable"'));
+Promise.race(bootWaits).finally(() => { render(); document.documentElement.classList.remove('boot'); });
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // Reload once when a new version takes over, and look for one whenever the app comes back to the foreground.
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) location.reload(); });
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+}
