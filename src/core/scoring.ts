@@ -6,15 +6,21 @@ export const PRIM: [Rank, number][] = [['7', 21], ['6', 18], ['A', 16], ['5', 15
 export const PRIM_PTS = Object.fromEntries(PRIM) as Record<Rank, number>;
 export const CATS: Category[] = ['carte', 'denari', 'settebello', 'primiera'];
 
-/** Points each of `n` sides gets for one round: its scopas plus one per category it took outright. */
+/** Points each of `n` sides gets for one round: its scopas, one per category it took outright, and the optional Re bello and Napola. */
 export function scoreRound(r: Round, n: number): number[] {
   const pts = Array.from({ length: n }, (_, i) => r.scope[i] || 0);
   for (const k of CATS) {
     const w = r[k];
     if (typeof w === 'number' && w < n) pts[w] += 1;
   }
+  if (typeof r.reBello === 'number' && r.reBello < n) pts[r.reBello] += 1;
+  if (r.napola && r.napola !== 'none' && r.napola.side < n) pts[r.napola.side] += r.napola.cards;
   return pts;
 }
+
+export const TARGET_MIN = 5;
+export const TARGET_MAX = 61;
+export const isValidTarget = (t: number): boolean => Number.isInteger(t) && t >= TARGET_MIN && t <= TARGET_MAX;
 
 export interface PrimieraSide { sum: number; complete: boolean; missing: boolean }
 

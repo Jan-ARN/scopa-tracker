@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gameResult, leadOf, maxScopa, primiera, sanity, scoreRound, totals } from './scoring';
+import { gameResult, isValidTarget, leadOf, maxScopa, primiera, sanity, scoreRound, totals } from './scoring';
 import type { PrimieraTable, Round } from './types';
 
 const round = (over: Partial<Round> & Pick<Round, 'scope'>): Round =>
@@ -22,6 +22,50 @@ describe('scoreRound', () => {
 
   it('scores nothing for categories not yet picked', () => {
     expect(scoreRound(round({ scope: [0, 0] }), 2)).toEqual([0, 0]);
+  });
+});
+
+describe('optional points', () => {
+  it('gives Re bello one point to the side that took the king of denari', () => {
+    expect(scoreRound(round({ scope: [0, 0], reBello: 1 }), 2)).toEqual([0, 1]);
+  });
+
+  it('gives Napola one point per card of the Denari run: A-2-3 is 3, A to 5 is 5', () => {
+    expect(scoreRound(round({ scope: [0, 0], napola: { side: 0, cards: 3 } }), 2)).toEqual([3, 0]);
+    expect(scoreRound(round({ scope: [0, 0], napola: { side: 1, cards: 5 } }), 2)).toEqual([0, 5]);
+  });
+
+  it('adds both on top of the usual points', () => {
+    const r = round({ scope: [1, 0], carte: 0, denari: 0, settebello: 0, primiera: 1, reBello: 0, napola: { side: 0, cards: 4 } });
+    expect(scoreRound(r, 2)).toEqual([1 + 3 + 1 + 4, 1]);
+  });
+
+  it('scores nothing for them when nobody had them, when unpicked, or in rounds saved before they existed', () => {
+    expect(scoreRound(round({ scope: [0, 0], reBello: 'none', napola: 'none' }), 2)).toEqual([0, 0]);
+    expect(scoreRound(round({ scope: [0, 0], reBello: null, napola: null }), 2)).toEqual([0, 0]);
+    const oldSave = JSON.parse('{"scope":[1,0],"carte":0,"denari":null,"settebello":null,"primiera":null}') as Round;
+    expect(scoreRound(oldSave, 2)).toEqual([2, 0]);
+  });
+
+  it('counts them toward the target', () => {
+    const rounds = [round({ scope: [0, 0], napola: { side: 0, cards: 10 } }), round({ scope: [0, 0], reBello: 0 })];
+    expect(gameResult(totals(rounds, 2), 11)).toEqual({ winner: 0 });
+  });
+});
+
+describe('isValidTarget', () => {
+  it('accepts the offered targets and any whole number from 5 to 61', () => {
+    for (const t of [5, 11, 16, 21, 31, 61]) expect(isValidTarget(t)).toBe(true);
+  });
+
+  it('ends the game at any chosen target', () => {
+    expect(gameResult([30, 20], 31)).toBeNull();
+    expect(gameResult([31, 20], 31)).toEqual({ winner: 0 });
+    expect(gameResult([36, 37], 37)).toEqual({ winner: 1 });
+  });
+
+  it('rejects anything outside that', () => {
+    for (const t of [4, 62, 0, -11, 11.5, Number.NaN]) expect(isValidTarget(t)).toBe(false);
   });
 });
 

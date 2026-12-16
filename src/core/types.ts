@@ -22,6 +22,10 @@ export interface Round {
   denari: CategoryWinner;
   settebello: SideIndex | null;
   primiera: CategoryWinner;
+  /** Optional point for the Re (king) of Denari. Absent in rounds saved before it existed; absent, null and 'none' score 0. */
+  reBello?: SideIndex | 'none' | null;
+  /** Optional Napola: the run A-2-3-… of Denari held by one side, worth one point per card (3..10). */
+  napola?: { side: SideIndex; cards: number } | 'none' | null;
 }
 
 export type Category = 'carte' | 'denari' | 'settebello' | 'primiera';
@@ -34,6 +38,40 @@ export interface MatchState {
   rounds: Round[];
   /** Scopas tapped during the round in progress, per side. */
   live: number[];
+  /** Side dealing the round in progress. Absent in saves from before dealer rotation. */
+  dealer?: SideIndex;
+  reBello?: boolean;
+  napola?: boolean;
+  /** Set when the match was started with Rematch; links it to the earlier games of the series. */
+  seriesId?: string | null;
+  /** Epoch ms. */
+  startedAt?: number;
+}
+
+export interface MatchRules {
+  /** Integer 5..61. */
+  target: number;
+  reBello: boolean;
+  napola: boolean;
+}
+
+export interface FinishedMatch {
+  id: string;
+  /** Epoch ms. */
+  startedAt: number;
+  /** Epoch ms. */
+  finishedAt: number;
+  sides: Side[];
+  teams: boolean;
+  rules: MatchRules;
+  rounds: Round[];
+  winner: SideIndex;
+  seriesId: string | null;
+}
+
+export interface History {
+  version: 1;
+  matches: FinishedMatch[];
 }
 
 /** One row per side, one cell per suit (SUITS order): a rank, '-' for "has no card of this suit", '' for not entered yet. */
