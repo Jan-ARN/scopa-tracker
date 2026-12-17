@@ -8,8 +8,7 @@ const config: CapacitorConfig = {
   ios: {
     // the page pads itself with env(safe-area-inset-*) (viewport-fit=cover); a native inset would pad twice
     contentInset: 'never',
-    // shown before the web view paints; the light theme's background
-    backgroundColor: '#E7E9E4',
+    // no backgroundColor: one hex can't follow dark mode; AppViewController uses the LaunchBackground colour asset
   },
 };
 
