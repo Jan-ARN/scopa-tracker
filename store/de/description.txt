@@ -1,0 +1,26 @@
+Der Punktezähler für Scopa, das italienische Kartenspiel. Ihr spielt mit echten Karten, die App führt den Block.
+
+Während der Runde
+- Tippe auf „Scopa“, sobald jemand den Tisch abräumt. Die Scope werden live mitgezählt.
+- Die App zeigt, wer gibt, und reicht das Geben nach jeder Runde gegen den Uhrzeigersinn weiter.
+- Der Bildschirm bleibt während der Partie an, und jede Scopa und jede gespeicherte Runde gibt ein kurzes haptisches Feedback.
+
+Nach der Runde
+- „Runde werten“ öffnet eine Übersicht für Carte, Denari, Settebello und Primiera.
+- Bei knapper Primiera rechnet der Primiera-Rechner nach: pro Farbe die beste Karte antippen, fertig.
+- Unmögliche Eingaben fallen auf, etwa zu viele Scope für eine Runde oder ein Settebello, der nicht zum Rechner passt.
+
+Spielen, wie ihr spielt
+- Jeder gegen jeden oder in Teams.
+- Ziel 11, 16, 21, 31 Punkte oder ein eigenes Ziel.
+- Auf Wunsch mit Re bello und Napola als Extrapunkten.
+- Die Regeln sind in der App erklärt, mit Beispiel zur Primiera.
+
+Nach der Partie
+- Jede fertige Partie landet im Verlauf auf deinem iPhone.
+- Der direkte Vergleich zeigt, wer gegen wen wie oft gewonnen hat.
+- „Revanche“ startet eine Serie über drei Spiele. Steht es 1:1, entscheidet „la bella“.
+
+Dazu Hell, Dunkel und Rosa als Farbschema, auf Deutsch und Englisch.
+
+Keine Werbung. Kein Konto. Deine Partien bleiben auf deinem iPhone. Die App funktioniert komplett offline. Anonyme Nutzungsdaten sendet sie nur, wenn du einmal ausdrücklich zustimmst, und nie mit Namen.

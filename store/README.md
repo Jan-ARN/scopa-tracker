@@ -1,0 +1,3 @@
+# App Store listing
+
+Listing text for App Store Connect, one folder per language (`de/`, `en/`). There is no upload tool: paste each file into the matching field by hand. Apple's limits, in characters: name 30, subtitle 30, keywords 100 (comma-separated, no spaces after commas, words from the name are already indexed and need not repeat), promotional text 170, description 4000, release notes ("What's New") 4000, review notes 4000. `review_notes.txt` is in English in both folders because App Review reads English. Screenshots go in `store/screenshots/<de|en>/` at 1320×2868 (6.9" iPhone); they are not made yet.

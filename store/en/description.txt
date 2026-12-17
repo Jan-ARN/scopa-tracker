@@ -1,0 +1,26 @@
+The score tracker for Scopa, the Italian card game. You play with real cards, the app keeps the score sheet.
+
+During the round
+- Tap "Scopa" the moment someone sweeps the table. Scopas are counted live.
+- The app shows who deals and passes the deal counter-clockwise after every round.
+- The screen stays on during a match, and every scopa and saved round gives a short haptic tick.
+
+After the round
+- "Score round" opens one sheet for Carte, Denari, Settebello and Primiera.
+- When the primiera is close, the calculator works it out: tap the best card in each suit, done.
+- Impossible entries get a hint, like too many scopas for one round or a settebello that doesn't match the calculator.
+
+Play your way
+- Everyone for themselves or in teams.
+- Play to 11, 16, 21, 31 or a target of your own.
+- Optional Re bello and Napola as extra points.
+- The rules are explained in the app, with a worked primiera example.
+
+After the match
+- Every finished match is saved in History on your iPhone.
+- Head-to-head shows who has beaten whom, and how often.
+- "Rematch" starts a best-of-three series. At 1-1, "la bella" decides it.
+
+Plus light, dark and pink themes, in English and German.
+
+No ads. No account. Your matches stay on your iPhone. The app works fully offline. It sends anonymous usage stats only if you say yes once, and never any names.
