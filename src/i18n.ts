@@ -39,6 +39,21 @@ const de = {
     setteNo7: (w: W<'setteNo7'>, name: NameOf) => `${name(w.settebello)} hat den Settebello, im Rechner steht bei Denari aber nicht die 7.`,
     prim: (w: W<'prim'>, name: NameOf) => w.winner === 'tie' ? 'Laut Rechner ist die Primiera ein Gleichstand.' : `Laut Rechner gewinnt ${name(w.winner)} die Primiera.`,
   }, warnX: 'Hinweis ausblenden',
+  historyTab: 'Verlauf',
+  deals: (n: string) => `${n} gibt`, firstDealer: 'Wer gibt zuerst?', dealerHint: 'Danach reihum, gegen den Uhrzeigersinn. Im Spiel tippst du auf ein Farbsymbol, um den Geber zu ändern.',
+  customTarget: 'Andere', customTargetLbl: 'Eigenes Ziel', targetRange: 'Zwischen 5 und 61 Punkten.',
+  extras: 'Extrapunkte', reBelloSub: '+1 für den König der Denari', napolaSub: 'Ass, 2 und 3 der Denari zählen 3, jede weitere Denari in Folge +1',
+  nobody: 'Niemand', napolaRun: 'Länge der Reihe', points: (n: number) => n === 1 ? '1 Punkt' : `${n} Punkte`,
+  seriesGame: (n: number) => n <= 3 ? `Spiel ${n} von 3` : `Spiel ${n}`, bella: 'La bella',
+  seriesScore: (s: string) => `Serie ${s}`, seriesWon: (n: string, s: string) => `${n} gewinnt die Serie ${s}`,
+  matches: 'Partien', h2h: 'Direkter Vergleich', h2hHint: 'Wähle einen Spieler.', noOpponents: 'Noch keine Gegner.',
+  gamesN: (n: number) => n === 1 ? '1 Partie' : `${n} Partien`, othersWon: (n: number) => `${n}× ein anderer`,
+  mergeInto: 'Zusammenführen mit …', mergeHint: (n: string) => `${n} zusammenführen mit:`, merged: 'Zusammengeführt',
+  delPlayer: 'Spieler löschen', delPlayerSure: (n: string) => `${n} aus allen Partien löschen? Der Name wird überall durch „Spieler N“ ersetzt.`, playerDeleted: 'Spieler gelöscht',
+  delMatch: 'Partie löschen', delMatchSure: 'Diese Partie wirklich löschen?', matchDeleted: 'Partie gelöscht',
+  delAll: 'Gesamten Verlauf löschen', delAllSure: 'Alle Partien wirklich löschen?', allDeleted: 'Verlauf gelöscht',
+  emptyTitle: 'Noch keine Partien', emptyText: 'Jede fertige Partie landet hier, mit Direktvergleich und Serien.',
+  seriesBadge: 'Serie', winsShort: (n: string) => `${n} gewinnt`,
 };
 
 export type Strings = typeof de & { card: Record<Rank, string>; cardIt: Partial<Record<Rank, string>>; suit: Record<Suit, string> };
@@ -78,6 +93,21 @@ const en: Strings = {
     setteNo7: (w, name) => `${name(w.settebello)} has the settebello, but their best coin in the calculator isn’t the 7.`,
     prim: (w, name) => w.winner === 'tie' ? 'The calculator says the primiera is a tie.' : `The calculator says ${name(w.winner)} wins the primiera.`,
   }, warnX: 'Dismiss hint',
+  historyTab: 'History',
+  deals: n => `${n} deals`, firstDealer: 'Who deals first?', dealerHint: 'Then it passes counter-clockwise. During the game, tap a suit symbol to change the dealer.',
+  customTarget: 'Other', customTargetLbl: 'Custom target', targetRange: 'Between 5 and 61 points.',
+  extras: 'Extra points', reBelloSub: '+1 for the king of coins', napolaSub: 'Ace, 2 and 3 of coins count 3, +1 for each further coin in sequence',
+  nobody: 'Nobody', napolaRun: 'Length of the run', points: n => n === 1 ? '1 point' : `${n} points`,
+  seriesGame: n => n <= 3 ? `Game ${n} of 3` : `Game ${n}`, bella: 'La bella',
+  seriesScore: s => `Series ${s}`, seriesWon: (n, s) => `${n} takes the series ${s}`,
+  matches: 'Matches', h2h: 'Head-to-head', h2hHint: 'Pick a player.', noOpponents: 'No opponents yet.',
+  gamesN: n => n === 1 ? '1 match' : `${n} matches`, othersWon: n => `${n}× someone else`,
+  mergeInto: 'Merge into …', mergeHint: n => `Merge ${n} into:`, merged: 'Merged',
+  delPlayer: 'Delete player', delPlayerSure: n => `Delete ${n} from every match? The name is replaced by “Player N” everywhere.`, playerDeleted: 'Player deleted',
+  delMatch: 'Delete match', delMatchSure: 'Delete this match?', matchDeleted: 'Match deleted',
+  delAll: 'Delete all history', delAllSure: 'Delete every match?', allDeleted: 'History deleted',
+  emptyTitle: 'No matches yet', emptyText: 'Every finished match lands here, with head-to-head records and series.',
+  seriesBadge: 'Series', winsShort: n => `${n} wins`,
 };
 
 export const T: Record<Lang, Strings> = { de, en };

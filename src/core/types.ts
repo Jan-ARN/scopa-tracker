@@ -38,7 +38,7 @@ export interface MatchState {
   rounds: Round[];
   /** Scopas tapped during the round in progress, per side. */
   live: number[];
-  /** Side dealing the round in progress. Absent in saves from before dealer rotation. */
+  /** Side that deals the first round; later dealers follow with dealerForRound. Absent in saves from before dealer rotation. */
   dealer?: SideIndex;
   reBello?: boolean;
   napola?: boolean;

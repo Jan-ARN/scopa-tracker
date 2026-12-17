@@ -5,6 +5,8 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 /* The only module that knows whether it runs in the iOS app or a browser. */
 
 export const isApp = Capacitor.isNativePlatform();
+// History, head-to-head and Rematch series: app-only until App Store approval, then switched on for the web here.
+export const historyEnabled = isApp;
 
 type HapticKind = 'tap' | 'save' | 'win';
 

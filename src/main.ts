@@ -1,31 +1,56 @@
 import './style.css';
-import { CATS, PRIM, PRIM_PTS, SUITS, gameResult, leadOf, maxScopa, primiera, sanity, scoreRound, totals, type Warning } from './core/scoring';
-import type { Category, CategoryWinner, MatchState, PrimieraCell, PrimieraTable, Round, Side } from './core/types';
+import { dealerForRound, nextDealer } from './core/dealer';
+import { deleteAll, deleteMatch, deletePlayer, emptyHistory, mergePlayers, parseHistory, playerKey, recentNames } from './core/history';
+import { CATS, PRIM, PRIM_PTS, SUITS, gameResult, isValidTarget, leadOf, maxScopa, primiera, sanity, scoreRound, totals, type Warning } from './core/scoring';
+import { seriesStatus } from './core/series';
+import type { Category, CategoryWinner, History, MatchState, PrimieraCell, PrimieraTable, Round, Side, SideIndex } from './core/types';
+import { esc } from './escape';
+import { historyView, matchSheet, players, type PlayerPanel } from './historyView';
 import { T, warningText } from './i18n';
+import { type LinkedMatch, startRematch, syncFinishedMatch } from './matchRecord';
+import { haptic, historyEnabled, keepAwake, store } from './platform';
 import { RULES } from './rules';
 import { endmark, hand, installSprites, spr, type SpriteId } from './sprites';
 import { applyTheme, isThemeMenuOpen, renderTheme, setTheme, setThemeMenu } from './theme';
-import { haptic, keepAwake, store } from './platform';
 
 const SHORT = matchMedia('(max-height: 900px)'); // same breakpoint as the tight-spacing CSS
 const COLORS = 8;
 const CAT_ICON: Record<Category, SpriteId> = { carte: 'cards', denari: 'denari', settebello: 'seven', primiera: 'crown' };
 
-interface Setup { sides: Side[]; target: number; teams: boolean }
+const PRESET_TARGETS = [11, 16, 21, 31];
+const TABS = ['game', 'history', 'rules'] as const;
+
+interface Setup {
+  sides: Side[];
+  target: number | 'custom';
+  /** What is typed in the custom target field, kept as text so a half-typed number survives a re-render. */
+  customTarget: string;
+  teams: boolean;
+  reBello: boolean;
+  napola: boolean;
+  dealer: SideIndex;
+}
+
+/** What Undo in the toast puts back: the running match as it was, or history as it was. */
+type Undo = { kind: 'match'; state: string } | { kind: 'history'; history: History };
 
 interface Ui {
-  tab: 'game' | 'rules';
+  tab: (typeof TABS)[number];
   setup: Setup | null;
   draft: Round | null;
+  /** Id of the finished match shown in the sheet; the sheet shows either this or the round draft. */
+  detail: string | null;
   editIndex: number | null;
   confirmDel: boolean;
+  panel: PlayerPanel | null;
+  confirmAll: boolean;
   calc: PrimieraTable | null;
   calcCell: [number, number] | null;
   popIdx: number;
-  picked: [string, number | 'tie'] | null;
+  picked: [string, number | 'tie' | 'none'] | null;
   viewKey: string;
   shownTot: number[] | null;
-  undo: string | null;
+  undo: Undo | null;
   dismissed: string[];
   lastLead?: number;
   sheetWarns: Warning[];
@@ -43,17 +68,37 @@ interface Ui {
 function parseMatch(text: string | null): MatchState | null { try { const s = JSON.parse(text!); return s && Array.isArray(s.sides) ? s : null; } catch { return null; } }
 // stringify now, so the write queued last carries the latest state
 function persist() { store.write('match', JSON.stringify(S)).catch(() => {}); }
-const freshState = (): MatchState => ({ lang: 'de', target: 11, sides: [], rounds: [], live: [] });
+const freshState = (): LinkedMatch => ({ lang: 'de', target: 11, sides: [], rounds: [], live: [], startedAt: Date.now() });
 const blankRound = (n: number, scope?: number[]): Round => ({ scope: scope ? scope.slice() : Array(n).fill(0), carte: null, denari: null, settebello: null, primiera: null });
-const blankSetup = (): Setup => ({ sides: [{ name: '', color: 0 }, { name: '', color: 1 }], target: 11, teams: false });
+const blankSetup = (): Setup => ({ sides: [{ name: '', color: 0 }, { name: '', color: 1 }], target: 11, customTarget: '', teams: false, reBello: false, napola: false, dealer: 0 });
 
 // loaded before anything renders, so a running match never flashes the empty setup first
 const savedMatch = await store.read('match');
 const loadedMatch = parseMatch(savedMatch);
 // an unreadable file is kept aside before the next save would overwrite it
 if (savedMatch != null && !loadedMatch) await store.keepAside('match').catch(() => {});
-let S: MatchState = loadedMatch || freshState();
-const ui: Ui = { tab: 'game', setup: S.sides.length ? null : blankSetup(), draft: null, editIndex: null, confirmDel: false, calc: null, calcCell: null,
+// saves from before history have no start time; the link to history only has to hold from here on
+let S: LinkedMatch = loadedMatch ? { ...loadedMatch, startedAt: loadedMatch.startedAt ?? Date.now() } : freshState();
+
+// History has one owner, H; every change goes through setHistory, which also saves it.
+let H: History = emptyHistory();
+let historyWritable = historyEnabled;
+if (historyEnabled) {
+  const parsed = parseHistory(await store.read('history'));
+  if (parsed.ok) H = parsed.history;
+  // an unreadable file is kept aside first; if that fails, nothing may overwrite it this session
+  else await store.keepAside('history').catch(() => { historyWritable = false; });
+}
+function setHistory(h: History) {
+  if (h === H) return;
+  H = h;
+  if (historyWritable) store.write('history', JSON.stringify(h)).catch(() => {});
+}
+const newId = () => crypto.randomUUID();
+// after every change to the rounds: a won match is in history, an un-won one is not
+function syncHistory() { if (historyEnabled) setHistory(syncFinishedMatch(H, S, Date.now(), newId)); }
+
+const ui: Ui = { tab: 'game', setup: S.sides.length ? null : blankSetup(), draft: null, detail: null, editIndex: null, confirmDel: false, panel: null, confirmAll: false, calc: null, calcCell: null,
   popIdx: -1, picked: null, viewKey: '', shownTot: null, undo: null, dismissed: [],
   sheetWarns: [], sheetEnter: false, lastPts: null, lastDone: null, bumpPrev: null, stepIdx: -1, grow: null, parked: null };
 const t = () => T[S.lang] || T.de;
@@ -114,7 +159,6 @@ const result = (tot: number[]) => gameResult(tot, S.target);
 const winnerOf = (tot: number[]) => { const r = result(tot); return r && 'winner' in r ? r.winner : null; };
 
 /* ---------- helpers ---------- */
-const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const colIdx = (i: number) => (S.sides[i]?.color ?? i) % COLORS;
 const col = (i: number) => `var(--s${colIdx(i) + 1})`;
 const suitOf = (i: number) => SUITS[colIdx(i) % 4];
@@ -132,22 +176,31 @@ function gameView() {
   const cur = liveTotals();
   const lead = leadOf(cur);
   const prev = ui.shownTot && ui.shownTot.length === n ? ui.shownTot : cur;
+  const dealer = over ? -1 : dealerForRound(S.dealer ?? 0, S.rounds.length, n);
+  const series = historyEnabled && S.seriesId ? seriesStatus(H, S.seriesId, S.sides) : null;
   let html = '';
 
   if (over) {
+    const score = series?.wins.join('–');
+    const seriesLine = !series ? '' : series.winner != null
+      ? `<span class="series-won">${esc(L.seriesWon(nameOf(series.winner), score!))}</span>` : `<span>${L.seriesScore(score!)}</span>`;
     html += `<div class="winbox" style="--c:${col(winner)}">${spr('crown', 4)}<strong>${esc(L.wins(nameOf(winner)))}</strong>
-      <span>${L.finalScore} ${tot.join(' : ')}</span>
+      <span>${L.finalScore} ${tot.join(' : ')}</span>${seriesLine}
       <div class="row-btns"><button class="btn primary" data-act="rematch">${L.rematch}</button><button class="btn" data-act="new-game">${L.newGame}</button></div></div>`;
   } else if (res && 'tie' in res) {
     html += `<div class="note">${spr('crown', 1)}<p>${esc(L.tieTop(res.tie.map(nameOf).join(', ')))}</p></div>`;
   }
 
-  html += `<div class="meta"><span class="roundpill">${spr('cards', 1)}<b>${L.roundN(S.rounds.length + (over ? 0 : 1))}</b></span><span class="eyebrow">${L.playTo(S.target)}</span></div>`;
+  // while playing, the next game is the one on the table; once won, the game just finished is the last in history
+  const seriesLabel = !series ? '' : over ? L.seriesGame(H.matches.filter(m => m.seriesId === S.seriesId).length)
+    : series.isBella ? L.bella : L.seriesGame(series.game);
+  html += `<div class="meta"><span class="roundpill">${spr('cards', 1)}<b>${L.roundN(S.rounds.length + (over ? 0 : 1))}</b>${dealer >= 0 ? `<span class="dealt">· ${esc(L.deals(nameOf(dealer)))}</span>` : ''}</span>
+    <span class="eyebrow">${seriesLabel ? `<b class="serieslbl ${series!.isBella && !over ? 'bella' : ''}">${seriesLabel}</b> · ` : ''}${L.playTo(S.target)}</span></div>`;
 
   html += `<div class="table ${n >= 5 || (n >= 3 && SHORT.matches) ? 'dense' : ''}">` + S.sides.map((_, i) => {
     return `
     <div class="pcard ${lead === i ? 'lead' : ''}" id="pcard-${i}" style="--c:${col(i)}">
-      <div class="tile">${spr(suitOf(i), 2)}</div>
+      <button class="tile ${dealer === i ? 'dealer' : ''}" data-act="dealer" data-i="${i}" aria-label="${esc(L.deals(nameOf(i)))}" aria-pressed="${dealer === i}" ${over ? 'disabled' : ''}>${spr(suitOf(i), 2)}${dealer === i ? `<span class="deck">${spr('cards', 1)}</span>` : ''}</button>
       <div class="pinfo">
         <div class="pname">${pname(i, lead === i, ui.lastLead !== i)}</div>
         <div class="psub">${psub(i, cur)}</div>
@@ -212,6 +265,12 @@ function patchLive(i: number) {
 function setupView() {
   const L = t(), d = ui.setup!;
   const running = S.sides.length && (S.rounds.length || S.live.some(Boolean));
+  const used = d.sides.map(s => playerKey(s.name));
+  const recent = historyEnabled ? recentNames(H, 8).filter(name => !used.includes(playerKey(name))) : [];
+  const setupName = (s: Side, i: number) => s.name.trim() || L.namePh(i + 1, d.teams);
+  const custom = d.target === 'custom';
+  const option = (act: string, on: boolean, title: string, sub: string) =>
+    `<button class="chip opt ${on ? 'on' : ''}" data-act="${act}" aria-pressed="${on}"><span class="check"></span><span><b>${title}</b><small>${sub}</small></span></button>`;
   return `
     <div class="hero"><h2>${L.setupTitle}</h2>${hand()}</div>
     <div class="field">
@@ -222,12 +281,25 @@ function setupView() {
           <input class="text" id="setup-name-${i}" data-in="setup-name" data-i="${i}" value="${esc(s.name)}" placeholder="${esc(L.namePh(i + 1, d.teams))}" autocomplete="off" autocapitalize="words" enterkeyhint="next">
           <button class="iconbtn" data-act="setup-remove" data-i="${i}" aria-label="${L.remove}" ${d.sides.length <= 2 ? 'disabled' : ''}>×</button>
         </div>`).join('')}</div>
+      ${recent.length ? `<div class="chips namechips">${recent.map(name => `<button class="chip" data-act="setup-fill" data-v="${esc(name)}">${esc(name)}</button>`).join('')}</div>` : ''}
       ${d.sides.length < 8 ? `<button class="addrow" data-act="setup-add">+ ${L.addSide(d.teams)}</button>` : ''}
       <div class="setup-foot"><p class="hint">${L.sidesHint}</p><button class="teamtoggle ${d.teams ? 'on' : ''}" data-act="setup-teams" aria-pressed="${!!d.teams}"><span class="check"></span>${L.teams}</button></div>
     </div>
     <div class="field">
       <span class="eyebrow">${L.target}</span>
-      <div class="chips">${[11, 16, 21].map(v => `<button class="chip target-chip ${d.target === v ? 'on' : ''}" style="--c:var(--accent)" data-act="setup-target" data-v="${v}">${v}</button>`).join('')}</div>
+      <div class="chips targets">${PRESET_TARGETS.map(v => `<button class="chip target-chip ${d.target === v ? 'on' : ''}" style="--c:var(--accent)" data-act="setup-target" data-v="${v}" aria-pressed="${d.target === v}">${v}</button>`).join('')}
+        <button class="chip target-chip ${custom ? 'on' : ''}" style="--c:var(--accent)" data-act="setup-target" data-v="custom" aria-pressed="${custom}">${L.customTarget}</button></div>
+      ${custom ? `<div class="custom-target" id="custom-target"><input class="text" id="setup-target-custom" data-in="setup-target" type="number" inputmode="numeric" min="5" max="61" value="${esc(d.customTarget)}" aria-label="${L.customTargetLbl}" aria-describedby="target-hint" enterkeyhint="done">
+        <p class="hint" id="target-hint">${L.targetRange}</p></div>` : ''}
+    </div>
+    <div class="field">
+      <span class="eyebrow">${L.firstDealer}</span>
+      <div class="chips">${d.sides.map((s, i) => `<button class="chip ${d.dealer === i ? 'on' : ''}" style="--c:var(--s${s.color % COLORS + 1})" id="setup-dealer-${i}" data-act="setup-dealer" data-i="${i}" aria-pressed="${d.dealer === i}"><span class="check"></span><span class="dname">${esc(setupName(s, i))}</span></button>`).join('')}</div>
+      <p class="hint">${L.dealerHint}</p>
+    </div>
+    <div class="field">
+      <span class="eyebrow">${L.extras}</span>
+      <div class="opts">${option('setup-rebello', d.reBello, 'Re bello', L.reBelloSub)}${option('setup-napola', d.napola, 'Napola', L.napolaSub)}</div>
     </div>
     <button class="btn primary block" data-act="setup-start">${L.start}</button>
     ${running ? `<p class="hint" style="text-align:center">${L.replaceWarn}</p>` : ''}
@@ -271,6 +343,26 @@ function calcBlock() {
     <p class="prim-key">${L.primKey}</p></div>`;
 }
 
+// Re bello and Napola: one side or nobody. Optional points, so they don't count towards "all scored".
+function extraCat(key: 'reBello' | 'napola', title: string, sub: string, cards: Parameters<typeof hand>[0], cur: SideIndex | 'none' | null, body = '') {
+  const L = t();
+  const pop = (v: number | 'none') => ui.picked && ui.picked[0] === key && ui.picked[1] === v ? 'pop' : '';
+  const chip = (v: number | 'none', label: string, style: string) =>
+    `<button class="chip ${v === 'none' ? 'muted' : ''} ${cur === v ? 'on' : ''} ${pop(v)}" ${style} data-act="pick-extra" data-cat="${key}" data-v="${v}" aria-pressed="${cur === v}"><span class="check"></span>${esc(label)}</button>`;
+  return `
+    <section class="cat ${cur != null ? 'done' : ''}">
+      <div class="cat-head"><div>${hand(cards, 'flat')}<div><h3>${title}</h3><span class="sub">${sub}</span></div></div></div>
+      <div class="chips">${S.sides.map((_, i) => chip(i, nameOf(i), `style="--c:${col(i)}"`)).join('')}${chip('none', L.nobody, '')}</div>${body}
+    </section>`;
+}
+const NAPOLA_RUN = ['A', '2', '3', '4', '5', '6', '7', 'F', 'C', 'R'];
+function napolaRun(d: Round) {
+  if (!d.napola || d.napola === 'none') return '';
+  const L = t(), cards = d.napola.cards;
+  return `<div class="row napola-run"><span class="rname">${L.napolaRun}<small>${NAPOLA_RUN.slice(0, cards).join('·')} = ${L.points(cards)}</small></span>
+    <div class="stepper"><button data-act="napola-len" data-v="-1" aria-label="−" ${cards <= 3 ? 'disabled' : ''}>−</button><output>${cards}</output><button data-act="napola-len" data-v="1" aria-label="+" ${cards >= 10 ? 'disabled' : ''}>+</button></div></div>`;
+}
+
 function sheetView() {
   const L = t(), d = ui.draft!, n = S.sides.length;
   const roundNo = ui.editIndex != null ? ui.editIndex + 1 : S.rounds.length + 1;
@@ -302,6 +394,9 @@ function sheetView() {
     ${cat('denari', L.denariSub)}
     ${cat('settebello', L.settebelloSub, '', false)}
     ${cat('primiera', L.primieraSub, `<button class="link" data-act="calc">${ui.calc ? L.calcClose : L.calcOpen}</button>`, true, ui.calc ? calcBlock() : '')}
+    ${S.reBello ? extraCat('reBello', 'Re bello', L.reBelloSub, [['R', 'denari']], d.reBello ?? null) : ''}
+    ${S.napola ? extraCat('napola', 'Napola', L.napolaSub, [['A', 'denari'], ['2', 'denari'], ['3', 'denari']],
+      d.napola && d.napola !== 'none' ? d.napola.side : d.napola ?? null, napolaRun(d)) : ''}
     ${ui.editIndex != null ? (ui.confirmDel
       ? `<div class="confirm"><span>${L.delSure}</span><button class="btn danger" data-act="del-yes">${L.yesDel}</button><button class="btn ghost" data-act="del-no">${L.cancel}</button></div>`
       : `<button class="btn ghost danger" data-act="del-round">${L.del}</button>`) : ''}
@@ -322,19 +417,20 @@ function render() {
   document.getElementById('lang-de')!.classList.toggle('on', S.lang === 'de');
   document.getElementById('lang-en')!.classList.toggle('on', S.lang === 'en');
   document.getElementById('tabs')!.dataset.v = ui.tab;
-  document.getElementById('tab-game')!.classList.toggle('on', ui.tab === 'game');
-  document.getElementById('tab-rules')!.classList.toggle('on', ui.tab === 'rules');
+  for (const tab of TABS) document.getElementById('tab-' + tab)!.classList.toggle('on', ui.tab === tab);
   document.getElementById('tab-game-l')!.textContent = L.game;
+  document.getElementById('tab-history-l')!.textContent = L.historyTab;
   document.getElementById('tab-rules-l')!.textContent = L.rules;
   renderTheme(L);
 
-  const key = ui.tab === 'rules' ? 'rules-' + S.lang : ui.setup ? 'setup' : 'game';
+  const key = ui.tab === 'rules' ? 'rules-' + S.lang : ui.tab === 'history' ? 'history' : ui.setup ? 'setup' : 'game';
   const view = document.getElementById('view')!;
-  const toRules = key.startsWith('rules'), wasRules = ui.viewKey.startsWith('rules');
-  const dir = toRules && !wasRules ? ' from-r' : !toRules && wasRules ? ' from-l' : '';
+  // views slide in from the side of the tab they belong to
+  const tabOf = (k: string) => k.startsWith('rules') ? 2 : k === 'history' ? 1 : 0;
+  const dir = tabOf(key) > tabOf(ui.viewKey) ? ' from-r' : tabOf(key) < tabOf(ui.viewKey) ? ' from-l' : '';
   const same = key === ui.viewKey, oldBox = same ? document.getElementById('live-warns') : null;
   view.className = 'stack' + (same ? '' : ' enter' + dir);
-  view.innerHTML = ui.tab === 'rules' ? RULES[S.lang]() : ui.setup ? setupView() : gameView();
+  view.innerHTML = ui.tab === 'rules' ? RULES[S.lang]() : ui.tab === 'history' ? historyView(L, S.lang, H, ui.panel, ui.confirmAll) : ui.setup ? setupView() : gameView();
   syncWarns(adoptBox('live-warns', oldBox), liveWarns(), same);
   if (!same) { clearTimeout(ui.enterT); ui.enterT = window.setTimeout(() => { if (ui.viewKey === key) view.className = 'stack'; }, 900); }
   if (ui.grow) { expand(document.querySelector<HTMLElement>(ui.grow)); ui.grow = null; }
@@ -371,6 +467,11 @@ function animateScores(gain = true) {
 
 function renderSheet() {
   const panel = document.getElementById('sheet-panel')!;
+  if (ui.detail) {
+    const m = H.matches.find(x => x.id === ui.detail);
+    if (m) panel.innerHTML = matchSheet(t(), S.lang, m, ui.confirmDel);
+    return;
+  }
   const before = ui.lastPts;
   const prev = document.getElementById('sheet-body')?.scrollTop || 0;
   ui.bumpPrev = before;
@@ -396,7 +497,14 @@ function renderSheet() {
   ui.picked = null; ui.stepIdx = -1; ui.sheetEnter = false; ui.bumpPrev = null;
 }
 function openSheet(draft: Round, editIndex: number | null) {
-  ui.draft = draft; ui.editIndex = editIndex; ui.confirmDel = false; ui.calc = null; ui.calcCell = null; ui.sheetEnter = true; ui.lastPts = null; ui.lastDone = null;
+  ui.draft = draft; ui.detail = null; ui.editIndex = editIndex; ui.confirmDel = false; ui.calc = null; ui.calcCell = null; ui.sheetEnter = true; ui.lastPts = null; ui.lastDone = null;
+  showSheet();
+}
+function openMatchSheet(id: string) {
+  ui.detail = id; ui.draft = null; ui.confirmDel = false;
+  showSheet();
+}
+function showSheet() {
   const sheet = document.getElementById('sheet')!;
   renderSheet();
   document.getElementById('sheet-body')!.scrollTop = 0;
@@ -408,14 +516,17 @@ function closeSheet(saved?: boolean) {
   const sheet = document.getElementById('sheet')!;
   // a new round closed without saving stays parked, so a stray tap on the backdrop loses nothing
   if (!saved && ui.editIndex == null && ui.draft && CATS.some(k => ui.draft![k] != null)) ui.parked = ui.draft;
-  ui.draft = null;
+  ui.draft = null; ui.detail = null;
   const panel = document.getElementById('sheet-panel')!; panel.style.transform = ''; panel.classList.remove('dragging');
   sheet.classList.remove('open');
   document.body.style.overflow = '';
-  setTimeout(() => { if (!ui.draft) sheet.hidden = true; }, 380);
+  setTimeout(() => { if (!ui.draft && !ui.detail) sheet.hidden = true; }, 380);
 }
 
 let toastTimer: number | undefined;
+// Starting another match makes the last undo meaningless; restoring it would throw the new match away.
+function dropUndo() { ui.undo = null; clearTimeout(toastTimer); document.getElementById('toast')!.classList.remove('show'); }
+function toastHistoryUndo(msg: string, before: History) { ui.undo = { kind: 'history', history: before }; toast(msg, true); }
 function toast(msg: string, withUndo: boolean) {
   const el = document.getElementById('toast')!, btn = document.getElementById('toast-btn')!;
   document.getElementById('toast-msg')!.textContent = msg;
@@ -461,14 +572,28 @@ document.addEventListener('click', e => {
   const act = el.dataset.act, v = el.dataset.v!, i = +el.dataset.i!;
   const d = ui.draft!, L = t();
   switch (act) {
-    case 'lang': S.lang = v as MatchState['lang']; persist(); render(); if (ui.draft) renderSheet(); return;
+    case 'lang': S.lang = v as MatchState['lang']; persist(); render(); if (ui.draft || ui.detail) renderSheet(); return;
     case 'theme-menu': setThemeMenu(!isThemeMenuOpen()); return;
     case 'theme': setTheme(v, L); return;
     case 'tab': if (ui.tab === v) return; ui.tab = v as Ui['tab']; render(); window.scrollTo(0, 0); return;
     case 'scopa': S.live[i] = (S.live[i] || 0) + 1; ui.popIdx = i; persist(); haptic('tap'); patchLive(i); scopaFx(i); return;
     case 'unscopa': S.live[i] = Math.max(0, (S.live[i] || 0) - 1); persist(); haptic('tap'); patchLive(i); return;
-    case 'new-game': ui.setup = { sides: S.sides.map(s => ({ ...s })), target: S.target, teams: false }; ui.tab = 'game'; render(); window.scrollTo(0, 0); return;
-    case 'rematch': S.rounds = []; S.live = S.sides.map(() => 0); ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); return;
+    case 'new-game': {
+      const preset = PRESET_TARGETS.includes(S.target);
+      ui.setup = { ...blankSetup(), sides: S.sides.map(s => ({ ...s })), target: preset ? S.target : 'custom', customTarget: preset ? '' : String(S.target), reBello: !!S.reBello, napola: !!S.napola };
+      ui.tab = 'game'; render(); window.scrollTo(0, 0); return;
+    }
+    case 'rematch': {
+      // without history (the web for now) Rematch is the plain restart it always was, plus the next dealer
+      if (historyEnabled) { const next = startRematch(H, S, Date.now(), newId); setHistory(next.history); S = next.state; }
+      else S = { ...S, rounds: [], live: S.sides.map(() => 0), dealer: nextDealer(S.dealer ?? 0, S.sides.length), startedAt: Date.now() };
+      dropUndo(); ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); window.scrollTo(0, 0); return;
+    }
+    case 'dealer': {
+      const n = S.sides.length;
+      // the dealer of round k is (first + k) mod n, so pick the first dealer that makes the tapped side deal now
+      S.dealer = ((i - S.rounds.length) % n + n) % n; persist(); haptic('tap'); render(); return;
+    }
     case 'setup-add': {
       const setup = ui.setup!, used = setup.sides.map(s => s.color);
       let c = 0; while (used.includes(c) && c < COLORS - 1) c++;
@@ -479,17 +604,50 @@ document.addEventListener('click', e => {
     case 'setup-remove': {
       const side = ui.setup!.sides[i], row = document.getElementById('setup-row-' + i);
       if (!side || row?.dataset.leaving || ui.setup!.sides.length - document.querySelectorAll('.setup-row[data-leaving]').length <= 2) return;
-      collapse(row, () => { if (!ui.setup) return; ui.setup.sides = ui.setup.sides.filter(x => x !== side); render(); });
+      collapse(row, () => {
+        const setup = ui.setup;
+        if (!setup) return;
+        const at = setup.sides.indexOf(side);
+        setup.sides = setup.sides.filter(x => x !== side);
+        if (at >= 0 && setup.dealer >= at) setup.dealer = setup.dealer === at ? 0 : setup.dealer - 1;
+        render();
+      });
       return;
     }
     case 'setup-color': ui.setup!.sides[i].color = (ui.setup!.sides[i].color + 1) % COLORS; render(); return;
     case 'setup-teams': ui.setup!.teams = !ui.setup!.teams; render(); return;
-    case 'setup-target': ui.setup!.target = +v; render(); return;
+    case 'setup-target': {
+      const setup = ui.setup!;
+      if (v !== 'custom') { setup.target = +v; render(); return; }
+      if (setup.target !== 'custom') { setup.customTarget = ''; setup.target = 'custom'; ui.grow = '#custom-target'; }
+      render(); document.getElementById('setup-target-custom')?.focus(); return;
+    }
+    case 'setup-dealer': ui.setup!.dealer = i; render(); return;
+    case 'setup-rebello': ui.setup!.reBello = !ui.setup!.reBello; render(); return;
+    case 'setup-napola': ui.setup!.napola = !ui.setup!.napola; render(); return;
+    case 'setup-fill': {
+      const setup = ui.setup!, empty = setup.sides.findIndex(s => !s.name.trim());
+      if (empty >= 0) setup.sides[empty].name = v;
+      else if (setup.sides.length < 8) {
+        const used = setup.sides.map(s => s.color);
+        let c = 0; while (used.includes(c) && c < COLORS - 1) c++;
+        setup.sides.push({ name: v, color: c }); ui.grow = `#setup-row-${setup.sides.length - 1}`;
+      }
+      haptic('tap'); render(); return;
+    }
     case 'setup-cancel': ui.setup = null; render(); return;
     case 'setup-start': {
       const setup = ui.setup!;
-      S = { lang: S.lang, target: setup.target, teams: !!setup.teams, sides: setup.sides.map((s, k) => ({ name: s.name.trim() || L.namePh(k + 1, setup.teams), color: s.color })), rounds: [], live: setup.sides.map(() => 0) };
-      ui.setup = null; ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); window.scrollTo(0, 0); return;
+      const target = setup.target === 'custom' ? Number(setup.customTarget) : setup.target;
+      if (!isValidTarget(target)) {
+        document.getElementById('target-hint')?.classList.add('bad');
+        document.getElementById('setup-target-custom')?.focus();
+        return;
+      }
+      S = { lang: S.lang, target, teams: !!setup.teams, reBello: setup.reBello, napola: setup.napola, dealer: Math.min(setup.dealer, setup.sides.length - 1),
+        sides: setup.sides.map((s, k) => ({ name: s.name.trim() || L.namePh(k + 1, setup.teams), color: s.color })), rounds: [], live: setup.sides.map(() => 0),
+        seriesId: null, startedAt: Date.now() };
+      dropUndo(); ui.setup = null; ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); window.scrollTo(0, 0); return;
     }
     case 'open-round': openSheet(ui.parked ? { ...ui.parked, scope: S.live.slice() } : blankRound(S.sides.length, S.live), null); return;
     case 'edit-round': openSheet(JSON.parse(JSON.stringify(S.rounds[i])), i); return;
@@ -498,6 +656,22 @@ document.addEventListener('click', e => {
     case 'pick': {
       const val = v === 'tie' ? 'tie' : +v, cat = el.dataset.cat as Category, picks = d as Record<Category, CategoryWinner>;
       picks[cat] = picks[cat] === val ? null : val; ui.picked = [cat, val]; renderSheet(); return;
+    }
+    case 'pick-extra': {
+      const val = v === 'none' ? 'none' : +v, cat = el.dataset.cat;
+      ui.picked = [cat!, val];
+      if (cat === 'reBello') d.reBello = d.reBello === val ? null : val;
+      else {
+        const cur = d.napola, curSide = cur && cur !== 'none' ? cur.side : cur;
+        if (curSide === val) d.napola = null;
+        else if (val === 'none') d.napola = 'none';
+        else { if (!cur || cur === 'none') ui.grow = '.napola-run'; d.napola = { side: val, cards: cur && cur !== 'none' ? cur.cards : 3 }; }
+      }
+      renderSheet(); return;
+    }
+    case 'napola-len': {
+      if (d.napola && d.napola !== 'none') d.napola = { ...d.napola, cards: Math.min(10, Math.max(3, d.napola.cards + +v)) };
+      renderSheet(); return;
     }
     case 'calc':
       if (ui.calc) { collapse(document.querySelector<HTMLElement>('.prim'), () => { if (!ui.draft) return; ui.calc = null; ui.calcCell = null; renderSheet(); }); return; }
@@ -525,14 +699,21 @@ document.addEventListener('click', e => {
       const no = ui.editIndex != null ? ui.editIndex + 1 : S.rounds.length + 1;
       if (ui.editIndex != null) S.rounds[ui.editIndex] = d;
       else { S.rounds.push(d); S.live = S.sides.map(() => 0); ui.dismissed = []; ui.parked = null; }
-      persist(); closeSheet(true); render();
-      ui.undo = before; toast(L.saved(no), true);
+      persist(); syncHistory(); closeSheet(true); render();
+      ui.undo = { kind: 'match', state: before }; toast(L.saved(no), true);
       const isWon = !wasOver && winnerOf(matchTotals()) != null;
       haptic(isWon ? 'win' : 'save');
       if (isWon) { window.scrollTo({ top: 0, behavior: 'smooth' }); confetti(); }
       return;
     }
-    case 'toast-undo': if (ui.undo) { S = JSON.parse(ui.undo); ui.undo = null; persist(); render(); toast(L.undone, false); } return;
+    case 'toast-undo': {
+      const undo = ui.undo;
+      if (!undo) return;
+      ui.undo = null;
+      if (undo.kind === 'match') { S = JSON.parse(undo.state); persist(); syncHistory(); }
+      else { setHistory(undo.history); ui.panel = null; ui.confirmAll = false; }
+      render(); toast(L.undone, false); return;
+    }
     case 'warn-x': {
       ui.dismissed.push(v);
       const box = el.closest<HTMLElement>('.warns')!;
@@ -542,7 +723,24 @@ document.addEventListener('click', e => {
     }
     case 'del-round': ui.confirmDel = true; renderSheet(); return;
     case 'del-no': ui.confirmDel = false; renderSheet(); return;
-    case 'del-yes': { const before = JSON.stringify(S); S.rounds.splice(ui.editIndex!, 1); persist(); closeSheet(true); render(); ui.undo = before; toast(L.deleted, true); return; }
+    case 'del-yes': { const before = JSON.stringify(S); S.rounds.splice(ui.editIndex!, 1); persist(); syncHistory(); closeSheet(true); render(); ui.undo = { kind: 'match', state: before }; toast(L.deleted, true); return; }
+    case 'hist-open': openMatchSheet(v); return;
+    case 'hist-del': ui.confirmDel = true; renderSheet(); return;
+    case 'hist-del-no': ui.confirmDel = false; renderSheet(); return;
+    case 'hist-del-yes': { const before = H; setHistory(deleteMatch(H, ui.detail!)); closeSheet(true); render(); toastHistoryUndo(L.matchDeleted, before); return; }
+    case 'hist-del-all': ui.confirmAll = true; render(); return;
+    case 'hist-del-all-no': ui.confirmAll = false; render(); return;
+    case 'hist-del-all-yes': { const before = H; setHistory(deleteAll()); ui.confirmAll = false; ui.panel = null; render(); toastHistoryUndo(L.allDeleted, before); return; }
+    case 'h2h-pick': ui.panel = ui.panel?.key === v ? null : { key: v, mode: 'stats' }; render(); return;
+    case 'h2h-merge': ui.panel = { key: ui.panel!.key, mode: 'merge' }; render(); return;
+    case 'h2h-del': ui.panel = { key: ui.panel!.key, mode: 'delete' }; render(); return;
+    case 'h2h-back': ui.panel = { key: ui.panel!.key, mode: 'stats' }; render(); return;
+    case 'h2h-merge-into': {
+      const into = players(H).find(p => p.key === v);
+      if (!into) return;
+      const before = H; setHistory(mergePlayers(H, ui.panel!.key, into.name)); ui.panel = { key: into.key, mode: 'stats' }; render(); toastHistoryUndo(L.merged, before); return;
+    }
+    case 'h2h-del-yes': { const before = H; setHistory(deletePlayer(H, ui.panel!.key)); ui.panel = null; render(); toastHistoryUndo(L.playerDeleted, before); return; }
   }
 });
 
@@ -573,7 +771,7 @@ document.addEventListener('keydown', e => {
   const target = e.target as HTMLElement;
   if ((e.key === 'Enter' || e.key === ' ') && target.matches('tr[data-act]')) { e.preventDefault(); target.click(); }
   if (e.key === 'Escape' && isThemeMenuOpen()) setThemeMenu(false);
-  if (e.key === 'Escape' && ui.draft) closeSheet();
+  if (e.key === 'Escape' && (ui.draft || ui.detail)) closeSheet();
   if (e.key === 'Enter' && target.dataset.in === 'setup-name') {
     e.preventDefault();
     const next = document.getElementById(`setup-name-${+target.dataset.i! + 1}`);
@@ -583,11 +781,20 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('input', e => {
   const el = e.target as HTMLInputElement;
-  if (el.dataset.in === 'setup-name') ui.setup!.sides[+el.dataset.i!].name = el.value;
+  if (el.dataset.in === 'setup-name') {
+    const k = +el.dataset.i!;
+    ui.setup!.sides[k].name = el.value;
+    // the first-dealer chips show the names, and typing doesn't re-render the view
+    const label = document.querySelector(`#setup-dealer-${k} .dname`);
+    if (label) label.textContent = el.value.trim() || t().namePh(k + 1, ui.setup!.teams);
+  }
+  if (el.dataset.in === 'setup-target') { ui.setup!.customTarget = el.value; document.getElementById('target-hint')?.classList.remove('bad'); }
 });
 
 document.getElementById('tab-game-i')!.innerHTML = spr('tabGame', 1);
 document.getElementById('tab-rules-i')!.innerHTML = spr('tabRules', 1);
+document.getElementById('tab-history-i')!.innerHTML = spr('tabHistory', 1);
+if (historyEnabled) { document.getElementById('tab-history')!.hidden = false; document.getElementById('tabs')!.classList.add('three'); }
 // show the page once the font is in, or after 400 ms at the latest
 const bootWaits: Promise<unknown>[] = [new Promise(r => setTimeout(r, 400))];
 if (document.fonts) bootWaits.unshift(document.fonts.load('700 16px "Instrument Sans Variable"'));

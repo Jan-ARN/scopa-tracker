@@ -157,6 +157,23 @@ export const SPRITES = (() => {
     '................',
   ]);
 
+  const tabHistory = mask([
+    '................',
+    '.....oooooo.....',
+    '...oo......oo...',
+    '..o....oo....o..',
+    '.o.....oo.....o.',
+    '.o.....oo.....o.',
+    '.o.....oo.....o.',
+    '.o.....ooooo..o.',
+    '.o.....ooooo..o.',
+    '.o............o.',
+    '..o..........o..',
+    '...oo......oo...',
+    '.....oooooo.....',
+    '................',
+  ]);
+
   const P: Record<string, Palette> = {
     coin: { o: '#7A4D0C', d: '#BB8118', b: '#E2AA30', h: '#F8D877', w: '#FFF7D6' },
     cup: { o: '#5E120E', d: '#8F1E17', b: '#C9372B', h: '#EE6F58', w: '#FFD9CC', g: '#E8B44A', G: '#A87414' },
@@ -171,9 +188,9 @@ export const SPRITES = (() => {
   const sprites: Record<string, [Grid, Palette]> = {
     denari: [coin, P.coin], coppe: [cup, P.cup], spade: [sword, P.sword], bastoni: [club, P.club],
     broom: [broom, P.broom], crown: [crown, P.crown], seven: [seven, P.seven], cards: [cards, P.cards],
-    tabGame: [tabGame, P.tab], tabRules: [tabRules, P.tab],
+    tabGame: [tabGame, P.tab], tabRules: [tabRules, P.tab], tabHistory: [tabHistory, P.tab],
   };
-  return sprites as Record<'denari' | 'coppe' | 'spade' | 'bastoni' | 'broom' | 'crown' | 'seven' | 'cards' | 'tabGame' | 'tabRules', [Grid, Palette]>;
+  return sprites as Record<'denari' | 'coppe' | 'spade' | 'bastoni' | 'broom' | 'crown' | 'seven' | 'cards' | 'tabGame' | 'tabRules' | 'tabHistory', [Grid, Palette]>;
 })();
 
 export type SpriteId = keyof typeof SPRITES;
@@ -229,6 +246,6 @@ function installWordmark() {
 }
 
 // a small fanned hand of cards for headers
-export const hand = (cards: [Rank, Suit][] = [['7', 'denari'], ['A', 'coppe'], ['R', 'spade'], ['3', 'bastoni']]) =>
-  `<div class="hand" aria-hidden="true">${cards.map(([r, su]) => `<span class="hc"><b>${r}</b>${spr(su, 1)}</span>`).join('')}</div>`;
+export const hand = (cards: [Rank, Suit][] = [['7', 'denari'], ['A', 'coppe'], ['R', 'spade'], ['3', 'bastoni']], cls = '') =>
+  `<div class="hand ${cls}" aria-hidden="true">${cards.map(([r, su]) => `<span class="hc"><b>${r}</b>${spr(su, 1)}</span>`).join('')}</div>`;
 export const endmark = () => `<div class="endmark" aria-hidden="true">${SUITS.map(su => spr(su, 1)).join('<i></i>')}</div>`;
