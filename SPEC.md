@@ -79,7 +79,7 @@ One TypeScript codebase, built by Vite into one static bundle. GitHub Pages and 
   - Plugins: `@capacitor/haptics` 9.0.0 and `@capacitor/filesystem` 9.0.0. Both need core 9.x and are past the 7-day window.
   - SPM project, set up with `npx cap add ios --packagemanager SPM`.
   - Bundle ID `com.janarn.scopa`. No remote server URL.
-- **Release tooling:** fastlane from the start of the iOS work: `snapshot` for DE/EN screenshots, `deliver` for store text and screenshots kept in `fastlane/`, `pilot` for TestFlight uploads. Pinned with Bundler (`Gemfile.lock`). Signing uses Xcode automatic signing, not `match`. App Store Connect API key kept outside the repo. Installing Ruby gems needs Jan's OK first.
+- **Release tooling:** Apple's own CLI only (`xcodebuild archive`, then `-exportArchive` with `ios/ExportOptions.plist` set to `destination: upload`; `simctl` for screenshots). No fastlane and no Ruby gems (decided 2026-12-17, supply chain). The project skill `.claude/skills/ios-release` holds the steps. Store text and screenshots live in `store/`.
 - **Website:** deployed to GitHub Pages by a GitHub Action with pinned versions. `privacy.html` serves as both the privacy policy and the support page.
 - **Feature switch:** history, head-to-head and la bella (Rematch) on the web are behind one flag in `platform.ts`, turned on after App Store approval.
 - **Offline web:** Vite builds with `base: './'`, so the bundle works under `/scopa-tracker/` and at `capacitor://localhost`. `sw.js` precaches the hashed files from the build manifest and does not rely on fixed names. Installed home-screen copies update without losing the running match.
@@ -115,7 +115,7 @@ Boundaries:
 | 4 | T: a hijacked npm or gem release | Mitigate | Exact versions. `.npmrc` in the repo with `min-release-age=7` and `ignore-scripts=true`. Committed lockfiles. Gems pinned in `Gemfile.lock` and installed only after Jan approves. | `.npmrc` exists with both settings. `npm ci` works from the lockfile. |
 | 5 | E/T: a compromised action pushes to Pages or the repo | Mitigate | Actions pinned to a commit SHA. The workflow has `permissions: contents: read, pages: write, id-token: write` and nothing more. | A grep of the workflows finds no `@v` tags and no broader `permissions`. |
 | 6 | T/I: the WebView loads remote content or a link opens inside the app | Mitigate | CSP: `default-src 'self'`, `connect-src` only `'self'` and the TelemetryDeck host, no inline scripts (the theme bootstrap moves to a module). No `server.url` and no `allowNavigation`. External links open in Safari. | The built `index.html` has a CSP meta tag with no `unsafe-inline` in `script-src`. `capacitor.config` has no `server.url`. |
-| 7 | I: the API key (`.p8`) or the fastlane session leaks into git | Mitigate | The key lives in `~/.appstoreconnect/`, referenced by environment variable. `*.p8`, `fastlane/report.xml` and `fastlane/*.env` are in `.gitignore`. | `git ls-files` contains no `.p8` or `.env`. |
+| 7 | I: the App Store Connect API key (`.p8`) leaks into git | Mitigate | The key lives in `~/.appstoreconnect/`, referenced by environment variable. `*.p8`, `*.env` and `build/` are in `.gitignore`. | `git ls-files` contains no `.p8` or `.env`. |
 | Store (LINDDUN) | Friends' names and win records are linkable and readable by anyone holding the unlocked phone | Accept + mitigate | Data stays on the phone. "Delete player" removes a name everywhere. The privacy page says names never leave the device. | The existing delete-player and privacy-page checks. |
 
 Accepted risks (need Jan's agreement):
@@ -142,7 +142,7 @@ Accepted risks (need Jan's agreement):
 1. Apple rejects it under 4.2 as a repackaged website, and the fallback Swift work never happens.
 2. The Vite/TS port breaks something subtle in scoring (primiera, ties), and players stop trusting it.
 3. History is lost on a phone switch because the user had no backup, and there is no export.
-4. Upkeep exceeds 1 hour a month: Capacitor or Xcode bumps, the npm cooldown blocking a fix, TelemetryDeck SDK churn.
+4. Upkeep exceeds 1 hour a month: Capacitor or Xcode bumps, the npm cooldown blocking a fix, Xcode CLI changes.
 5. Name matching splits one friend into three, so head-to-head looks wrong and nobody uses "merge".
 
 ## Decisions the build may make alone
@@ -180,12 +180,12 @@ Accepted risks (need Jan's agreement):
 - [ ] After the port, the web app loads offline. An existing home-screen install updates to the new build and keeps its running match.
 - [ ] VoiceOver reads every score, button and history row meaningfully. Touch targets are at least 44 pt.
 - [ ] The privacy page lists exactly what is stored on the device and what opt-in analytics sends.
-- [ ] `bundle exec fastlane snapshot` produces DE and EN 6.9" screenshots, and `bundle exec fastlane beta` uploads a build to TestFlight.
+- [ ] Following `.claude/skills/ios-release`, `xcodebuild archive` succeeds for Release, and `store/` holds DE and EN listing text and 6.9" screenshots.
 - [ ] A player named `<img src=x onerror=alert(1)>` shows as text everywhere.
 - [ ] A corrupt history file loads as empty history and is kept aside, not overwritten.
 - [ ] Every analytics payload matches the enum and number allowlist. Nothing is sent before consent. The random ID is deleted after opting out. `identifierForVendor` is never read.
 - [ ] `.npmrc` sets `min-release-age=7` and `ignore-scripts=true`. All dependency versions are exact.
 - [ ] Workflow actions are pinned to a SHA, with permissions limited to contents read, pages write and id-token write.
 - [ ] The built `index.html` has a CSP with no `unsafe-inline` scripts. `capacitor.config` has no `server.url`.
-- [ ] `git ls-files` shows no `.p8`, `.env` or fastlane report.
+- [ ] `git ls-files` shows no `.p8` or `.env`.
 - [ ] The App Store privacy label declares Usage Data as not linked to the user and not used for tracking, and nothing else.

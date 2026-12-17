@@ -107,10 +107,10 @@
       "status": "failing"
     },
     {
-      "id": "fastlane-release",
-      "description": "Screenshots, store text and TestFlight uploads run from fastlane.",
+      "id": "ios-release-cli",
+      "description": "Archive, upload and screenshots run from the Apple CLI via the ios-release skill.",
       "acceptance": [
-        "bundle exec fastlane snapshot produces DE and EN 6.9\" screenshots, and bundle exec fastlane beta uploads a build to TestFlight"
+        "Following .claude/skills/ios-release, xcodebuild archive succeeds for Release, and store/ holds DE and EN listing text and 6.9\" screenshots"
       ],
       "status": "failing"
     },
@@ -124,7 +124,7 @@
         ".npmrc sets min-release-age=7 and ignore-scripts=true; all dependency versions are exact",
         "Workflow actions are pinned to a SHA, with permissions limited to contents read, pages write and id-token write",
         "The built index.html has a CSP with no unsafe-inline scripts; capacitor.config has no server.url",
-        "git ls-files shows no .p8, .env or fastlane report"
+        "git ls-files shows no .p8 or .env"
       ],
       "status": "failing"
     }
