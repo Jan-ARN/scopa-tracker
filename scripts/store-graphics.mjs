@@ -1,5 +1,5 @@
 // App Store screenshots and header images, rendered from the real app in headless Google Chrome at /Applications/Google Chrome.app.
-// node scripts/store-graphics.mjs [--contact-dir <dir>]   writes store/screenshots/<lang>/NN-*.png and store/header/<lang>-<w>x<h>.png
+// node scripts/store-graphics.mjs [--contact-dir <dir>]   writes store/screenshots/<lang>/NN-*.png and store/header/<lang>-*.png
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -250,21 +250,40 @@ for (const lang of LANGS) {
 }
 
 /* ---------- 3. header images ---------- */
+// App Store Connect previews the header through a small window about 1.5:1 that spans the middle ~28% of the width,
+// centred a little above the middle, so the whole lockup lives inside that box and the rest is a calm felt field.
+const HEADER_SAFE = { width: .28, aspect: 1.5, centreY: .475 };
 const outHeader = path.join(repo, 'store', 'header');
+/** Cards above the wordmark, sized to a box `box` CSS px wide; felt only well outside it. */
+function headerPage({ box, cx, cy, tagline = '' }) {
+  const cell = Math.floor(box * .62 / 36), zoom = (box * .4 / 97).toFixed(3), plain = box * .9;
+  return `<div style="position:absolute; inset:0; background: var(--bg);
+      mask-image: radial-gradient(${plain * 1.5}px ${plain}px at ${cx}px ${cy}px, #000 55%, transparent 100%)"></div>
+    <div class="banner" style="position:absolute; width: max-content; left:${cx}px; top:${cy}px; transform: translate(-50%, -50%); gap: ${Math.round(box * .045)}px">
+      <div style="zoom: ${zoom}">${look.hand}</div>
+      <svg class="snap" width="${36 * cell}" height="${9 * cell}" viewBox="0 0 36 9" shape-rendering="crispEdges" style="color: var(--ink)">${look.wordmark}</svg>
+      ${tagline && `<p class="tag" style="font-size: ${Math.round(box * .06)}px; margin-top: ${Math.round(box * .01)}px">${tagline}</p>`}</div>`;
+}
+const felted = async cssW => evalJs(`document.body.style.backgroundSize = '${176 * Math.max(2, Math.round(cssW / 960))}px ${176 * Math.max(2, Math.round(cssW / 960))}px, auto'`);
 for (const { w, h } of HEADERS) {
-  const cssW = w / 2, cssH = h / 2, u = cssH / 823; // sizes are tuned on the 3840×1646 header and scale with height
+  const cssW = w / 2, cssH = h / 2;
   await viewport(cssW, cssH, 2, false);
   await navigate(`${ORIGIN}/compose.html`);
-  const cell = Math.round(16 * u), felt = 176 * Math.max(2, Math.round(2 * u));
   for (const lang of LANGS) {
-    await compose({ theme: 'light', dsf: 2, html: `<div class="banner" style="height:100%; gap: ${Math.round(34 * u)}px">
-      <div style="zoom: ${(3.6 * u).toFixed(3)}">${look.hand}</div>
-      <svg class="snap" width="${36 * cell}" height="${9 * cell}" viewBox="0 0 36 9" shape-rendering="crispEdges" style="color: var(--ink)">${look.wordmark}</svg>
-      <p class="tag" style="font-size: ${Math.round(44 * u)}px">${TAGLINE[lang]}</p></div>` });
-    await evalJs(`document.body.style.backgroundSize = '${felt}px ${felt}px, auto'`);
+    await compose({ theme: 'light', dsf: 2, html: headerPage({ box: cssW * HEADER_SAFE.width, cx: cssW / 2, cy: cssH * HEADER_SAFE.centreY }) });
+    await felted(cssW);
     const file = path.join(outHeader, `${lang}-${w}x${h}.png`);
     await shoot(file); made.push(file);
   }
+}
+// a square variant, in case a search-result slot asks for one; it has room for the tagline
+await viewport(1024, 1024, 2, false);
+await navigate(`${ORIGIN}/compose.html`);
+for (const lang of LANGS) {
+  await compose({ theme: 'light', dsf: 2, html: headerPage({ box: 760, cx: 512, cy: 512, tagline: TAGLINE[lang] }) });
+  await felted(1024);
+  const file = path.join(outHeader, `${lang}-square-2048x2048.png`);
+  await shoot(file); made.push(file);
 }
 
 /* ---------- contact sheets for review ---------- */
