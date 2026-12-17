@@ -1,5 +1,5 @@
 import { isValidTarget } from './scoring';
-import type { FinishedMatch, History, Round, Side } from './types';
+import type { FinishedMatch, History, MatchState, Round, Side } from './types';
 
 export const emptyHistory = (): History => ({ version: 1, matches: [] });
 
@@ -78,7 +78,7 @@ export function opponents(h: History, key: string): Opponent[] {
   return [...byKey.values()].sort((a, b) => b.games - a.games || a.name.localeCompare(b.name));
 }
 
-// Hand-written validation of the stored file: anything that does not match exactly is rejected whole,
+// Hand-written validation of the stored files: anything that does not match exactly is rejected whole,
 // so the caller can keep the file aside instead of overwriting it.
 
 type Rec = Record<string, unknown>;
@@ -122,4 +122,25 @@ export function parseHistory(text: string | null): ParsedHistory {
   try { data = JSON.parse(text); } catch { return { ok: false }; }
   if (!isRec(data) || data.version !== 1 || !Array.isArray(data.matches) || !data.matches.every(isMatch)) return { ok: false };
   return { ok: true, history: { version: 1, matches: data.matches } };
+}
+
+export type ParsedMatchState = { ok: true; match: MatchState | null } | { ok: false };
+
+/** No file yet (null or empty) is no match. `sides: []` is the state saved before a match starts. */
+export function parseMatchState(text: string | null): ParsedMatchState {
+  if (text === null || text.trim() === '') return { ok: true, match: null };
+  let v: unknown;
+  try { v = JSON.parse(text); } catch { return { ok: false }; }
+  if (!isRec(v) || !Array.isArray(v.sides) || v.sides.length === 1 || !v.sides.every(isSideRecord)) return { ok: false };
+  const n = v.sides.length;
+  const isOptionalBool = (x: unknown) => x === undefined || typeof x === 'boolean';
+  const isValid = (v.lang === 'de' || v.lang === 'en') &&
+    typeof v.target === 'number' && isValidTarget(v.target) &&
+    Array.isArray(v.rounds) && v.rounds.every(r => isRound(r, n)) &&
+    Array.isArray(v.live) && v.live.length === n && v.live.every(x => isInt(x) && x >= 0) &&
+    isOptionalBool(v.teams) && isOptionalBool(v.reBello) && isOptionalBool(v.napola) &&
+    (v.dealer === undefined || isSide(v.dealer, n)) &&
+    (v.seriesId === undefined || v.seriesId === null || typeof v.seriesId === 'string') &&
+    (v.startedAt === undefined || Number.isFinite(v.startedAt));
+  return isValid ? { ok: true, match: v as unknown as MatchState } : { ok: false };
 }

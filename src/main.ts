@@ -1,6 +1,6 @@
 import './style.css';
 import { dealerForRound, nextDealer } from './core/dealer';
-import { deleteMatch, deletePlayer, emptyHistory, mergePlayers, parseHistory, playerKey, recentNames } from './core/history';
+import { deleteMatch, deletePlayer, emptyHistory, mergePlayers, parseHistory, parseMatchState, playerKey, recentNames } from './core/history';
 import { CATS, PRIM, PRIM_PTS, SUITS, TARGET_MAX, TARGET_MIN, gameResult, isValidTarget, leadOf, maxScopa, primiera, sanity, scoreRound, totals, type Warning } from './core/scoring';
 import { appOpened, consent, featureUsed, isAnalyticsAvailable, matchFinished, matchStarted, setConsent, track } from './analytics';
 import { seriesStatus } from './core/series';
@@ -65,7 +65,6 @@ interface Ui {
 }
 
 /* ---------- state ---------- */
-function parseMatch(text: string | null): MatchState | null { try { const s = JSON.parse(text!); return s && Array.isArray(s.sides) ? s : null; } catch { return null; } }
 // stringify now, so the write queued last carries the latest state
 function persist() { if (matchWritable) store.write('match', JSON.stringify(S)).catch(() => {}); }
 const freshState = (): LinkedMatch => ({ lang: 'de', target: 11, sides: [], rounds: [], live: [], startedAt: Date.now() });
@@ -73,11 +72,11 @@ const blankRound = (n: number, scope?: number[]): Round => ({ scope: scope ? sco
 const blankSetup = (): Setup => ({ sides: [{ name: '', color: 0 }, { name: '', color: 1 }], target: 11, customTarget: '', teams: false, reBello: false, napola: false, dealer: 0 });
 
 // loaded before anything renders, so a running match never flashes the empty setup first
-const savedMatch = await store.read('match');
-const loadedMatch = parseMatch(savedMatch);
+const parsedMatch = parseMatchState(await store.read('match'));
+const loadedMatch = parsedMatch.ok ? parsedMatch.match : null;
 // an unreadable file is kept aside first; if that fails, nothing may overwrite it this session
 let matchWritable = true;
-if (savedMatch != null && !loadedMatch) await store.keepAside('match').catch(() => { matchWritable = false; });
+if (!parsedMatch.ok) await store.keepAside('match').catch(() => { matchWritable = false; });
 // saves from before history have no start time; the link to history only has to hold from here on
 let S: LinkedMatch = loadedMatch ? { ...loadedMatch, startedAt: loadedMatch.startedAt ?? Date.now() } : freshState();
 

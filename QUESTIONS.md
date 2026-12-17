@@ -6,10 +6,10 @@
 - Why: the JS SDK was last published 2023-11-30, so it may be unmaintained. A direct call needs no dependency, and the payload stays fully under our control (allowlist, no device ID).
 - If Jan disagrees: swap in the SDK behind the same `track()` function.
 
-## Analytics: needs a TelemetryDeck app ID from Jan
-- Question: which TelemetryDeck app ID to use?
-- Chosen: analytics stays off until `VITE_TELEMETRYDECK_APP_ID` is set at build time. Creating the account is Jan's outward step.
-- If Jan disagrees: none needed. Set the ID and rebuild.
+## Analytics: TelemetryDeck app ID
+- Question: where does the TelemetryDeck app ID live?
+- Chosen: Jan's app ID is a constant in `src/analytics.ts`. `VITE_TELEMETRYDECK_APP_ID` overrides it at build time, and an empty value turns analytics off. No `.env` file is tracked.
+- If Jan disagrees: change the constant, or set the variable in the build environment.
 
 ## Series: who counts as the same side
 - Question: how does a rematch know it continues the same series?
@@ -35,6 +35,6 @@
 
 ## Analytics details
 - Closing the consent sheet without answering counts as "no", so the question is asked only once. The sheet shows 5 s after the first win, so the undo toast doesn't cover it.
-- Sent with TelemetryDeck's ingest API v2. The docs now recommend v3, which needs a namespace and `receivedAt`; switching only touches `track()`.
-- The TelemetryDeck app ID is committed in `.env.production`. It isn't secret, because it ships inside the app anyway. The App Store ID comes from a repo variable on launch day.
+- Sent to ingest API v2 under the organisation's namespace (`/v2/namespace/com.janarn/`). The docs recommend v3 (`/v3/com.janarn/`, flat keys, `receivedAt` required), but they promise CORS answers only for v3's web endpoint, and our JSON fetch from the web view needs one. Switching only touches `track()`.
+- The TelemetryDeck app ID isn't secret, because it ships inside the app anyway. The App Store ID comes from a repo variable on launch day.
 - Not yet verified: whether WKWebView sends to TelemetryDeck (CORS with keepalive), and whether the privacy link opens Safari from the app. Check both on the first TestFlight build.

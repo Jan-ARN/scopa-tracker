@@ -67,13 +67,20 @@ test('nothing is sent without an app ID, even after yes', async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
+test('without an override, signals carry the built-in TelemetryDeck app ID', async () => {
+  setConsent(true);
+  vi.stubEnv('VITE_TELEMETRYDECK_APP_ID', undefined);
+  await track(events[0]);
+  expect(JSON.parse(sent[0])[0].appID).toBe('45F76999-ED3C-4347-9684-F5350CA7111F');
+});
+
 test('after yes, one request per event goes to the TelemetryDeck ingest API with a random user', async () => {
   setConsent(true);
   const id = saved.get('scopa-analytics-id');
   expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   await track(matchStarted(match));
   expect(fetch).toHaveBeenCalledOnce();
-  expect(vi.mocked(fetch).mock.calls[0][0]).toBe('https://nom.telemetrydeck.com/v2/');
+  expect(vi.mocked(fetch).mock.calls[0][0]).toBe('https://nom.telemetrydeck.com/v2/namespace/com.janarn/');
   const [signal] = JSON.parse(sent[0]);
   expect(Object.keys(signal).sort()).toEqual(['appID', 'clientUser', 'isTestMode', 'payload', 'sessionID', 'type']);
   expect(signal).toMatchObject({ appID: 'TEST-APP', clientUser: id, type: 'match_started',

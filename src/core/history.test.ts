@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addMatch, deleteMatch, deletePlayer, emptyHistory, headToHead, mergePlayers, opponents, parseHistory, playerKey, recentNames } from './history';
-import type { FinishedMatch, History, Round } from './types';
+import { addMatch, deleteMatch, deletePlayer, emptyHistory, headToHead, mergePlayers, opponents, parseHistory, parseMatchState, playerKey, recentNames } from './history';
+import type { FinishedMatch, History, MatchState, Round } from './types';
 
 let seq = 0;
 const match = (names: string[], winner: number, over: Partial<FinishedMatch> = {}): FinishedMatch => {
@@ -171,5 +171,61 @@ describe('hostile names', () => {
     const merged = mergePlayers(hist(match(['Luca', 'Sara'], 0)), 'luca', evil);
     expect(merged.matches[0].sides[0].name).toBe(evil);
     expect(headToHead(merged, playerKey(evil), 'sara').winsA).toBe(1);
+  });
+});
+
+describe('parseMatchState', () => {
+  // the shape the old web app stored under 'scopa-tracker-v3': no teams before it existed, no dealer, rules or start time
+  const oldSave = { lang: 'en', target: 16, sides: [{ name: 'Luca', color: 0 }, { name: 'Sara', color: 3 }],
+    rounds: [{ scope: [2, 0], carte: 0, denari: 'tie', settebello: 1, primiera: null }], live: [1, 0] };
+  const current: MatchState = { ...oldSave, lang: 'de', teams: true, reBello: true, napola: true, dealer: 1, seriesId: 's1', startedAt: 1700000000000,
+    rounds: [fullRound] };
+
+  it('accepts what older saves and the current app write', () => {
+    expect(parseMatchState(JSON.stringify(oldSave))).toEqual({ ok: true, match: oldSave });
+    expect(parseMatchState(JSON.stringify({ ...oldSave, teams: false }))).toEqual({ ok: true, match: { ...oldSave, teams: false } });
+    expect(parseMatchState(JSON.stringify(current))).toEqual({ ok: true, match: current });
+    expect(parseMatchState(JSON.stringify({ ...current, seriesId: null })).ok).toBe(true);
+  });
+
+  it('accepts the empty state saved before a match starts', () => {
+    const fresh = { lang: 'de', target: 11, sides: [], rounds: [], live: [] };
+    expect(parseMatchState(JSON.stringify(fresh))).toEqual({ ok: true, match: fresh });
+  });
+
+  it('treats no file as no match', () => {
+    expect(parseMatchState(null)).toEqual({ ok: true, match: null });
+    expect(parseMatchState('')).toEqual({ ok: true, match: null });
+  });
+
+  it('rejects sides without colours, rounds or live scopas', () => {
+    expect(parseMatchState('{"sides":[{"name":"A"},{"name":"B"}]}')).toEqual({ ok: false });
+  });
+
+  it('rejects garbage', () => {
+    for (const text of ['{not json', 'null', '[]', '42', '"x"', '{}']) expect(parseMatchState(text)).toEqual({ ok: false });
+  });
+
+  // every save of 'scopa-tracker-v3' has had live, so a missing one means the file is damaged
+  it('rejects each field the screen relies on when it is missing or out of range', () => {
+    const { live: _l, ...noLive } = oldSave;
+    const { lang: _g, ...noLang } = oldSave;
+    const bad: unknown[] = [
+      noLive, noLang,
+      { ...oldSave, live: [0] },
+      { ...oldSave, live: [0, -1] },
+      { ...oldSave, lang: 'it' },
+      { ...oldSave, target: 4 }, { ...oldSave, target: 11.5 }, { ...oldSave, target: '11' },
+      { ...oldSave, sides: [{ name: 'A', color: 0 }], live: [0], rounds: [] },
+      { ...oldSave, sides: [{ name: 'A', color: 0 }, { name: 'B', color: 8 }] },
+      { ...oldSave, sides: [{ name: 7, color: 0 }, { name: 'B', color: 1 }] },
+      { ...oldSave, rounds: [{ ...fullRound, scope: [1] }] },
+      { ...oldSave, rounds: [{ ...fullRound, napola: { side: 0, cards: 2 } }] },
+      { ...oldSave, rounds: 'none' },
+      { ...current, teams: 'yes' }, { ...current, reBello: 1 }, { ...current, napola: null },
+      { ...current, dealer: 2 }, { ...current, dealer: -1 },
+      { ...current, seriesId: 7 }, { ...current, startedAt: 'now' },
+    ];
+    for (const v of bad) expect(parseMatchState(JSON.stringify(v)), JSON.stringify(v)).toEqual({ ok: false });
   });
 });

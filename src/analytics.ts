@@ -4,8 +4,11 @@ import type { Theme } from './theme';
 /* The only module that sends analytics. Nothing leaves before the user says yes, and every payload field is an
    enum, a number or a boolean, so no typed name can get into one. */
 
-// Ingest API v2, the endpoint for organisations without a namespace: https://docs.telemetrydeck.com/ingest/v2/
-const ENDPOINT = 'https://nom.telemetrydeck.com/v2/';
+// Ingest API v2 with the organisation's namespace: https://docs.telemetrydeck.com/ingest/v2/
+// Not v3: its docs promise CORS answers only for the web endpoint, and this is a JSON fetch from a web view.
+const ENDPOINT = 'https://nom.telemetrydeck.com/v2/namespace/com.janarn/';
+// Not secret: it ships inside every build. VITE_TELEMETRYDECK_APP_ID overrides it, and an empty value turns analytics off.
+const DEFAULT_APP_ID = '45F76999-ED3C-4347-9684-F5350CA7111F';
 const CONSENT_KEY = 'scopa-analytics';
 const ID_KEY = 'scopa-analytics-id';
 
@@ -18,7 +21,7 @@ export type AnalyticsEvent =
   | { type: 'match_finished'; rounds: number; minutes: number; outcome: 'won' | 'abandoned' }
   | { type: 'feature_used'; feature: Feature };
 
-const appId = (): string => import.meta.env.VITE_TELEMETRYDECK_APP_ID ?? '';
+const appId = (): string => import.meta.env.VITE_TELEMETRYDECK_APP_ID ?? DEFAULT_APP_ID;
 export const isAnalyticsAvailable = (): boolean => appId() !== '';
 
 // per app launch, never stored; made on first send, since randomUUID throws outside secure contexts (http on a LAN IP)
