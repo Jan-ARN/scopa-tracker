@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMatch, deleteAll, deleteMatch, deletePlayer, emptyHistory, headToHead, mergePlayers, opponents, parseHistory, playerKey, recentNames } from './history';
+import { addMatch, deleteMatch, deletePlayer, emptyHistory, headToHead, mergePlayers, opponents, parseHistory, playerKey, recentNames } from './history';
 import type { FinishedMatch, History, Round } from './types';
 
 let seq = 0;
@@ -39,7 +39,7 @@ describe('add and delete', () => {
     const h3 = deleteMatch(h2, a.id);
     expect(h3.matches.map(m => m.id)).toEqual([b.id]);
     expect(h2.matches).toHaveLength(2);
-    expect(deleteAll().matches).toEqual([]);
+    expect(emptyHistory().matches).toEqual([]);
   });
 
   it('keeps one copy when the same match is saved twice', () => {

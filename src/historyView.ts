@@ -1,19 +1,18 @@
-import { headToHead, opponents, playerKey, recentNames } from './core/history';
-import { scoreRound, totals } from './core/scoring';
+import { headToHead, newestFirst, opponents, playerKey, recentNames } from './core/history';
+import { totals } from './core/scoring';
 import type { FinishedMatch, History, Lang } from './core/types';
 import { esc } from './escape';
 import type { Strings } from './i18n';
 import { hand, spr } from './sprites';
+import { confirmBox, roundsTable, sideColor, sw } from './ui';
 
 /** The player picked in head-to-head, and what the panel under it shows. */
 export interface PlayerPanel { key: string; mode: 'stats' | 'merge' | 'delete' }
 
-const COLORS = 8;
-const col = (m: FinishedMatch, i: number) => `var(--s${m.sides[i].color % COLORS + 1})`;
-const sw = (c: string) => `<span class="swatch" style="--c:${c}"></span>`;
+const col = (m: FinishedMatch, i: number) => sideColor(m.sides[i].color);
 const sideName = (L: Strings, m: FinishedMatch, i: number) => m.sides[i].name.trim() || L.namePh(i + 1, m.teams);
 
-export function matchDate(lang: Lang, at: number): string {
+function matchDate(lang: Lang, at: number): string {
   const d = new Date(at), thisYear = d.getFullYear() === new Date().getFullYear();
   return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) }).format(d);
 }
@@ -45,11 +44,10 @@ function playerPanel(L: Strings, h: History, panel: PlayerPanel, all: { key: str
     return `<div class="h2h-card">
       <p class="h2h-q">${esc(L.mergeHint(me.name))}</p>
       <div class="chips">${others.map(p => `<button class="chip" data-act="h2h-merge-into" data-v="${esc(p.key)}">${esc(p.name)}</button>`).join('')}</div>
-      <button class="btn ghost" data-act="h2h-back">${L.cancel}</button></div>`;
+      <button class="btn ghost" data-act="h2h-mode" data-v="stats">${L.cancel}</button></div>`;
   }
   if (panel.mode === 'delete') {
-    return `<div class="h2h-card"><div class="confirm"><span>${esc(L.delPlayerSure(me.name))}</span>
-      <button class="btn danger" data-act="h2h-del-yes">${L.yesDel}</button><button class="btn ghost" data-act="h2h-back">${L.cancel}</button></div></div>`;
+    return `<div class="h2h-card">${confirmBox(L, esc(L.delPlayerSure(me.name)), 'h2h-del-yes', 'h2h-mode', 'stats')}</div>`;
   }
   const opps = opponents(h, me.key);
   const rows = opps.map(o => {
@@ -60,7 +58,7 @@ function playerPanel(L: Strings, h: History, panel: PlayerPanel, all: { key: str
   }).join('');
   return `<div class="h2h-card">
     ${opps.length ? `<ul class="h2h-list">${rows}</ul>` : `<p class="hint">${L.noOpponents}</p>`}
-    <div class="row-btns">${all.length > 1 ? `<button class="btn" data-act="h2h-merge">${L.mergeInto}</button>` : ''}<button class="btn ghost danger" data-act="h2h-del">${L.delPlayer}</button></div>
+    <div class="row-btns">${all.length > 1 ? `<button class="btn" data-act="h2h-mode" data-v="merge">${L.mergeInto}</button>` : ''}<button class="btn ghost danger" data-act="h2h-mode" data-v="delete">${L.delPlayer}</button></div>
   </div>`;
 }
 
@@ -70,7 +68,6 @@ export function historyView(L: Strings, lang: Lang, h: History, panel: PlayerPan
       <div class="empty">${hand()}<h3>${L.emptyTitle}</h3><p>${L.emptyText}</p></div>`;
   }
   const all = players(h);
-  const list = [...h.matches].sort((a, b) => b.finishedAt - a.finishedAt);
   return `<div class="hero"><h2>${L.historyTab}</h2></div>
     <div class="field">
       <span class="eyebrow">${L.h2h}</span>
@@ -79,29 +76,25 @@ export function historyView(L: Strings, lang: Lang, h: History, panel: PlayerPan
     </div>
     <div class="field">
       <span class="eyebrow">${L.matches}</span>
-      <ul class="mlist">${list.map(m => matchRow(L, lang, h, m)).join('')}</ul>
+      <ul class="mlist">${newestFirst(h).map(m => matchRow(L, lang, h, m)).join('')}</ul>
     </div>
     ${confirmAll
-      ? `<div class="confirm"><span>${L.delAllSure}</span><button class="btn danger" data-act="hist-del-all-yes">${L.yesDel}</button><button class="btn ghost" data-act="hist-del-all-no">${L.cancel}</button></div>`
+      ? confirmBox(L, L.delAllSure, 'hist-del-all-yes', 'hist-del-all-no')
       : `<button class="btn ghost danger" data-act="hist-del-all">${L.delAll}</button>`}`;
 }
 
 /** The sheet for one finished match: who won, the rules, every round, and delete. */
 export function matchSheet(L: Strings, lang: Lang, m: FinishedMatch, confirmDelete: boolean): string {
-  const n = m.sides.length, tot = totals(m.rounds, n);
+  const tot = totals(m.rounds, m.sides.length);
   const rules = [L.playTo(m.rules.target), ...(m.rules.reBello ? ['Re bello'] : []), ...(m.rules.napola ? ['Napola'] : [])].join(' · ');
   return `
   <div class="sheet-top" id="sheet-top"><div class="grabber" aria-hidden="true"></div>
   <div class="sheet-head"><h2>${esc(matchDate(lang, m.finishedAt))}</h2><button class="btn ghost" data-act="close-sheet">${L.close}</button></div></div>
   <div class="sheet-body solo" id="sheet-body">
     <div class="note" style="--c:${col(m, m.winner)}">${spr('crown', 1)}<p><b>${esc(L.wins(sideName(L, m, m.winner)))}</b> ${L.finalScore} ${tot.join(' : ')}<br><span class="hint">${rules}</span></p></div>
-    <div class="hist static"><table>
-      <thead><tr><th>#</th>${m.sides.map((_, i) => `<th><span>${sw(col(m, i))}${esc(sideName(L, m, i))}</span></th>`).join('')}</tr></thead>
-      <tbody>${m.rounds.map((r, ri) => `<tr><td>${ri + 1}</td>${scoreRound(r, n).map(v => `<td class="${v ? '' : 'zero'}">${v ? '+' + v : '0'}</td>`).join('')}</tr>`).join('')}</tbody>
-      <tfoot><tr><td>${L.total}</td>${tot.map(v => `<td>${v}</td>`).join('')}</tr></tfoot>
-    </table></div>
+    ${roundsTable(L.total, m.sides.map((_, i) => ({ name: sideName(L, m, i), color: col(m, i) })), m.rounds, false)}
     ${confirmDelete
-      ? `<div class="confirm"><span>${L.delMatchSure}</span><button class="btn danger" data-act="hist-del-yes">${L.yesDel}</button><button class="btn ghost" data-act="hist-del-no">${L.cancel}</button></div>`
-      : `<button class="btn ghost danger" data-act="hist-del">${L.delMatch}</button>`}
+      ? confirmBox(L, L.delMatchSure, 'hist-del-yes', 'confirm-del-no')
+      : `<button class="btn ghost danger" data-act="confirm-del">${L.delMatch}</button>`}
   </div>`;
 }

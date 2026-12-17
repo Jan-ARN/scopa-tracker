@@ -1,5 +1,6 @@
 import { SUITS } from './core/scoring';
 import type { Rank, Suit } from './core/types';
+import WORDMARK_FONT from './wordmark-font.json';
 
 /* ---------- pixel sprites (16px grid, drawn in code, rendered as crisp SVG) ---------- */
 type Grid = string[][];
@@ -185,12 +186,11 @@ export const SPRITES = (() => {
     cards: { o: '#3A3B36', w: '#FBFBF6', r: '#C8322A', R: '#E8604F', k: '#3D63A8', K: '#5B82C6' },
     tab: { c: 'currentColor' },
   };
-  const sprites: Record<string, [Grid, Palette]> = {
+  return {
     denari: [coin, P.coin], coppe: [cup, P.cup], spade: [sword, P.sword], bastoni: [club, P.club],
     broom: [broom, P.broom], crown: [crown, P.crown], seven: [seven, P.seven], cards: [cards, P.cards],
     tabGame: [tabGame, P.tab], tabRules: [tabRules, P.tab], tabHistory: [tabHistory, P.tab],
-  };
-  return sprites as Record<'denari' | 'coppe' | 'spade' | 'bastoni' | 'broom' | 'crown' | 'seven' | 'cards' | 'tabGame' | 'tabRules' | 'tabHistory', [Grid, Palette]>;
+  } satisfies Record<string, [Grid, Palette]>;
 })();
 
 export type SpriteId = keyof typeof SPRITES;
@@ -198,20 +198,28 @@ const SPR_SIZE = Object.fromEntries(Object.entries(SPRITES).map(([id, [g]]) => [
 
 export const spr = (id: SpriteId, scale = 1, cls = '') => { const [w, h] = SPR_SIZE[id]; return `<svg class="spr ${cls}" width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges" aria-hidden="true"><use href="#s-${id}"/></svg>`; };
 
+/**
+ * SVG path data for a pixel grid: each horizontal run of one cell value becomes a 1-high rectangle, collected
+ * under the group `groupOf` puts that value in (undefined: not drawn). Groups keep first-seen order.
+ */
+function runPaths(rows: ArrayLike<string>[], groupOf: (cell: string) => string | undefined, ox = 0): Record<string, string> {
+  const paths: Record<string, string> = {};
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length;) {
+      const c = row[x], group = groupOf(c);
+      if (group === undefined) { x++; continue; }
+      const s = x; while (row[x] === c) x++;
+      paths[group] = (paths[group] ?? '') + `M${ox + s} ${y}h${x - s}v1h-${x - s}z`;
+    }
+  });
+  return paths;
+}
+
 /** Writes the sprite symbols, the felt backdrop and the wordmark into the page. Run once at start-up. */
 export function installSprites() {
   document.getElementById('sprite')!.innerHTML = Object.entries(SPRITES).map(([id, [g, pal]]) => {
-    const h = g.length, w = g[0].length;
-    const byColor: Record<string, string[]> = {};
-    g.forEach((row, y) => {
-      for (let x = 0; x < w;) {
-        const c = row[x];
-        if (c === '.' || !pal[c]) { x++; continue; }
-        const s = x; while (row[x] === c) x++;
-        (byColor[pal[c]] ||= []).push(`M${s} ${y}h${x - s}v1h-${x - s}z`);
-      }
-    });
-    return `<symbol id="s-${id}" viewBox="0 0 ${w} ${h}">${Object.entries(byColor).map(([fill, d]) => `<path fill="${fill}" d="${d.join('')}"/>`).join('')}</symbol>`;
+    const byColor = runPaths(g, c => pal[c]);
+    return `<symbol id="s-${id}" viewBox="0 0 ${g[0].length} ${g.length}">${Object.entries(byColor).map(([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('')}</symbol>`;
   }).join('');
   installFelt();
   installWordmark();
@@ -220,11 +228,8 @@ export function installSprites() {
 // felt-table backdrop: the four suits as faint pixel silhouettes, tiled behind everything
 function installFelt() {
   const tile = 176, place: [Suit, number, number][] = [['denari', 14, 18], ['coppe', 104, 6], ['spade', 58, 96], ['bastoni', 136, 120]];
-  const shape = (id: Suit) => SPRITES[id][0].map((row, y) => {
-    let d = '';
-    for (let x = 0; x < row.length;) { if (row[x] === '.') { x++; continue; } const a = x; while (x < row.length && row[x] !== '.') x++; d += `M${a} ${y}h${x - a}v1h-${x - a}z`; }
-    return d;
-  }).join('');
+  // one silhouette: every drawn cell is the same, so runs span colours
+  const shape = (id: Suit) => runPaths(SPRITES[id][0].map(row => row.map(c => c === '.' ? '.' : 'x')), c => c === 'x' ? 'x' : undefined).x;
   const url = (fill: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${tile}" height="${tile}" shape-rendering="crispEdges">${place.map(([id, x, y]) => `<path transform="translate(${x} ${y}) scale(2)" fill="${fill}" d="${shape(id)}"/>`).join('')}</svg>`)}")`;
   const light = url('rgba(30,75,57,.055)'), dark = url('rgba(108,193,151,.045)'), pink = url('rgba(214,51,108,.07)');
   const st = document.createElement('style');
@@ -233,13 +238,11 @@ function installFelt() {
 }
 
 function installWordmark() {
-  const F: Record<string, string[]> = { S: ['.XXX.', 'X...X', 'X....', '.XXX.', '....X', 'X...X', '.XXX.'], C: ['.XXX.', 'X...X', 'X....', 'X....', 'X....', 'X...X', '.XXX.'], O: ['.XXX.', 'X...X', 'X...X', 'X...X', 'X...X', 'X...X', '.XXX.'], P: ['XXXX.', 'X...X', 'X...X', 'XXXX.', 'X....', 'X....', 'X....'], A: ['.XXX.', 'X...X', 'X...X', 'XXXXX', 'X...X', 'X...X', 'X...X'] };
+  const F: Record<string, string[]> = WORDMARK_FONT;
   const shadow = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s1)'];
   let d = '', sh = '';
   [...'SCOPA'].forEach((ch, i) => {
-    const ox = i * 7;
-    let part = '';
-    F[ch].forEach((row, y) => { for (let x = 0; x < 5;) { if (row[x] !== 'X') { x++; continue; } const s = x; while (row[x] === 'X') x++; part += `M${ox + s} ${y}h${x - s}v1h-${x - s}z`; } });
+    const part = runPaths(F[ch], c => c === 'X' ? 'X' : undefined, i * 7).X;
     d += part; sh += `<path fill="${shadow[i]}" transform="translate(1 1)" d="${part}"/>`;
   });
   document.getElementById('logo')!.innerHTML = `<svg class="logo" width="${35 * 4}" height="${8 * 4}" viewBox="0 0 35 8" shape-rendering="crispEdges" aria-hidden="true">${sh}<path fill="currentColor" d="${d}"/></svg>`;

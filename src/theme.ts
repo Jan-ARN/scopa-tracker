@@ -1,4 +1,5 @@
 import type { Strings } from './i18n';
+import { calm } from './ui';
 
 /* theme: follow the system, or pick one; remembered on this device (home-screen app included).
    public/theme-boot.js applies the saved one before first paint and must keep using the same key and names. */
@@ -42,5 +43,5 @@ export function setTheme(m: string, L: Strings) {
   try { localStorage.setItem(THEME_KEY, next); } catch {}
   const swap = () => { applyTheme(); renderTheme(L); };
   // a soft crossfade where the browser supports it (Safari 18+), an instant swap elsewhere
-  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(swap); else swap();
+  if (document.startViewTransition && !calm()) document.startViewTransition(swap); else swap();
 }

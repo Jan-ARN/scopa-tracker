@@ -15,24 +15,20 @@ export const addMatch = (h: History, m: FinishedMatch): History =>
 export const deleteMatch = (h: History, id: string): History =>
   ({ version: 1, matches: h.matches.filter(m => m.id !== id) });
 
-export const deleteAll = emptyHistory;
-
-const renameSides = (h: History, key: string, name: string): History => {
-  if (!key) return h;
+export const mergePlayers = (h: History, fromKey: string, intoName: string): History => {
+  if (!fromKey) return h;
   return {
     version: 1,
-    matches: h.matches.map(m => keysOf(m).includes(key)
-      ? { ...m, sides: m.sides.map(s => playerKey(s.name) === key ? { ...s, name } : s) }
+    matches: h.matches.map(m => keysOf(m).includes(fromKey)
+      ? { ...m, sides: m.sides.map(s => playerKey(s.name) === fromKey ? { ...s, name: intoName } : s) }
       : m),
   };
 };
 
-export const mergePlayers = (h: History, fromKey: string, intoName: string): History => renameSides(h, fromKey, intoName);
-
 /** Blanks the name everywhere; the UI shows its "Player N" placeholder for a blank name. */
-export const deletePlayer = (h: History, key: string): History => renameSides(h, key, '');
+export const deletePlayer = (h: History, key: string): History => mergePlayers(h, key, '');
 
-const newestFirst = (h: History): FinishedMatch[] => [...h.matches].sort((a, b) => b.finishedAt - a.finishedAt);
+export const newestFirst = (h: History): FinishedMatch[] => [...h.matches].sort((a, b) => b.finishedAt - a.finishedAt);
 
 /** Distinct names, most recently played first, each as last written. */
 export function recentNames(h: History, limit: number): string[] {

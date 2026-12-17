@@ -1,7 +1,7 @@
 import { playerKey } from './history';
 import type { History, Side, SideIndex } from './types';
 
-export const SERIES_WINS = 2;
+const SERIES_WINS = 2;
 
 export interface SeriesStatus {
   /** Wins per side, indexed like the `sides` passed in (or the latest game's sides). */

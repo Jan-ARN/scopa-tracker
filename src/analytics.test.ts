@@ -56,22 +56,22 @@ test('match events carry counts, rounded duration and rules', () => {
 test('nothing is sent while consent is absent or no', async () => {
   for (const e of events) await track(e);
   expect(consent()).toBeNull();
-  await setConsent(false);
+  setConsent(false);
   for (const e of events) await track(e);
   expect(fetch).not.toHaveBeenCalled();
 });
 
 test('nothing is sent without an app ID, even after yes', async () => {
-  await setConsent(true);
+  setConsent(true);
   vi.stubEnv('VITE_TELEMETRYDECK_APP_ID', '');
   await track(events[0]);
   expect(fetch).not.toHaveBeenCalled();
 });
 
-test('after yes, one request per event goes to the TelemetryDeck ingest API with a random hashed user', async () => {
-  await setConsent(true);
+test('after yes, one request per event goes to the TelemetryDeck ingest API with a random user', async () => {
+  setConsent(true);
   const id = saved.get('scopa-analytics-id');
-  expect(id).toMatch(/^[0-9a-f]{64}$/);
+  expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   await track(matchStarted(match));
   expect(fetch).toHaveBeenCalledOnce();
   expect(vi.mocked(fetch).mock.calls[0][0]).toBe('https://nom.telemetrydeck.com/v2/');
@@ -82,24 +82,24 @@ test('after yes, one request per event goes to the TelemetryDeck ingest API with
 });
 
 test('saying no deletes the random ID, and a later yes makes a new one', async () => {
-  await setConsent(true);
+  setConsent(true);
   const first = saved.get('scopa-analytics-id');
-  await setConsent(false);
+  setConsent(false);
   expect(saved.has('scopa-analytics-id')).toBe(false);
   expect(consent()).toBe('no');
-  await setConsent(true);
+  setConsent(true);
   expect(saved.get('scopa-analytics-id')).not.toBe(first);
 });
 
 test('no request body ever contains a player or team name', async () => {
-  await setConsent(true);
+  setConsent(true);
   for (const e of events) await track(e);
   expect(sent).toHaveLength(events.length);
   for (const body of sent) { expect(body).not.toContain('Luca'); expect(body).not.toContain('Giulia'); }
 });
 
 test('a failing network never throws', async () => {
-  await setConsent(true);
+  setConsent(true);
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
   await expect(track(events[0])).resolves.toBeUndefined();
 });

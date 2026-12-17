@@ -2,8 +2,8 @@
 import fs from 'node:fs'; import { readPng, writePng } from './png.mjs';
 const repo = new URL('..', import.meta.url).pathname.replace(/\/$/, ''), xc = `${repo}/ios/App/App/Assets.xcassets`;
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-// copied from installWordmark in src/sprites.ts
-const F = { S: ['.XXX.', 'X...X', 'X....', '.XXX.', '....X', 'X...X', '.XXX.'], C: ['.XXX.', 'X...X', 'X....', 'X....', 'X....', 'X...X', '.XXX.'], O: ['.XXX.', 'X...X', 'X...X', 'X...X', 'X...X', 'X...X', '.XXX.'], P: ['XXXX.', 'X...X', 'X...X', 'XXXX.', 'X....', 'X....', 'X....'], A: ['.XXX.', 'X...X', 'X...X', 'XXXXX', 'X...X', 'X...X', 'X...X'] };
+// the same font installWordmark in src/sprites.ts draws
+const F = JSON.parse(fs.readFileSync(new URL('../src/wordmark-font.json', import.meta.url), 'utf8'));
 const themes = { light: { ink: '#1A1E1B', s: ['#A8781A', '#B0281F', '#2B4F8C', '#2F6E33', '#A8781A'] }, dark: { ink: '#EEF0EC', s: ['#E2B656', '#EC6F63', '#86A8E6', '#7FC37B', '#E2B656'] } };
 const GW = 35, GH = 8, PT = 6;
 const dir = `${xc}/LaunchWordmark.imageset`; fs.mkdirSync(dir, { recursive: true });

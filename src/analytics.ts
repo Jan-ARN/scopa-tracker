@@ -9,7 +9,7 @@ const ENDPOINT = 'https://nom.telemetrydeck.com/v2/';
 const CONSENT_KEY = 'scopa-analytics';
 const ID_KEY = 'scopa-analytics-id';
 
-export type Consent = 'yes' | 'no' | null;
+type Consent = 'yes' | 'no' | null;
 export type Feature = 'primiera_calculator' | 'rules' | 'history' | 'head_to_head';
 
 export type AnalyticsEvent =
@@ -41,15 +41,12 @@ export function consent(): Consent {
 }
 
 /** Yes creates the random user ID; no deletes it. */
-export async function setConsent(yes: boolean): Promise<void> {
+export function setConsent(yes: boolean): void {
   try {
     if (!yes) { localStorage.setItem(CONSENT_KEY, 'no'); localStorage.removeItem(ID_KEY); return; }
-    if (!localStorage.getItem(ID_KEY)) {
-      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(crypto.randomUUID()));
-      localStorage.setItem(ID_KEY, [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join(''));
-    }
+    if (!localStorage.getItem(ID_KEY)) localStorage.setItem(ID_KEY, crypto.randomUUID());
     localStorage.setItem(CONSENT_KEY, 'yes');
-  } catch {}
+  } catch {} // storage or randomUUID (insecure context) can throw; consent then stays unset
 }
 
 export async function track(event: AnalyticsEvent): Promise<void> {

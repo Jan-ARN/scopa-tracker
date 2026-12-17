@@ -25,7 +25,7 @@ export function syncFinishedMatch(h: History, s: LinkedMatch, now: number, newId
     sides: s.sides.map(side => ({ name: side.name, color: side.color })),
     teams: !!s.teams,
     rules: { target: s.target, reBello: !!s.reBello, napola: !!s.napola },
-    rounds: JSON.parse(JSON.stringify(s.rounds)),
+    rounds: structuredClone(s.rounds),
     winner: result.winner,
     seriesId: stored?.seriesId ?? s.seriesId ?? null,
   };

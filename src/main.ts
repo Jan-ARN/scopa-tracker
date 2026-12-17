@@ -1,7 +1,7 @@
 import './style.css';
 import { dealerForRound, nextDealer } from './core/dealer';
-import { deleteAll, deleteMatch, deletePlayer, emptyHistory, mergePlayers, parseHistory, playerKey, recentNames } from './core/history';
-import { CATS, PRIM, PRIM_PTS, SUITS, gameResult, isValidTarget, leadOf, maxScopa, primiera, sanity, scoreRound, totals, type Warning } from './core/scoring';
+import { deleteMatch, deletePlayer, emptyHistory, mergePlayers, parseHistory, playerKey, recentNames } from './core/history';
+import { CATS, PRIM, PRIM_PTS, SUITS, TARGET_MAX, TARGET_MIN, gameResult, isValidTarget, leadOf, maxScopa, primiera, sanity, scoreRound, totals, type Warning } from './core/scoring';
 import { appOpened, consent, featureUsed, isAnalyticsAvailable, matchFinished, matchStarted, setConsent, track } from './analytics';
 import { seriesStatus } from './core/series';
 import type { Category, CategoryWinner, History, MatchState, PrimieraCell, PrimieraTable, Round, Side, SideIndex } from './core/types';
@@ -13,9 +13,9 @@ import { haptic, historyEnabled, isApp, keepAwake, store } from './platform';
 import { RULES } from './rules';
 import { endmark, hand, installSprites, spr, type SpriteId } from './sprites';
 import { applyTheme, currentTheme, isThemeMenuOpen, renderTheme, setTheme, setThemeMenu } from './theme';
+import { COLORS, calm, confirmBox, roundsTable, sideColor, sw } from './ui';
 
 const SHORT = matchMedia('(max-height: 900px)'); // same breakpoint as the tight-spacing CSS
-const COLORS = 8;
 const CAT_ICON: Record<Category, SpriteId> = { carte: 'cards', denari: 'denari', settebello: 'seven', primiera: 'crown' };
 
 const PRESET_TARGETS = [11, 16, 21, 31];
@@ -35,14 +35,14 @@ interface Setup {
 /** What Undo in the toast puts back: the running match as it was, or history as it was. */
 type Undo = { kind: 'match'; state: string } | { kind: 'history'; history: History };
 
+/** What the bottom sheet shows: a round being scored (editIndex null) or edited, a finished match, or the analytics question. */
+type RoundSheet = { kind: 'round'; draft: Round; editIndex: number | null };
+type Sheet = RoundSheet | { kind: 'match'; matchId: string } | { kind: 'consent' };
+
 interface Ui {
   tab: (typeof TABS)[number];
   setup: Setup | null;
-  draft: Round | null;
-  /** Id of the finished match shown in the sheet; the sheet shows this, the round draft, or the consent question. */
-  detail: string | null;
-  askingConsent: boolean;
-  editIndex: number | null;
+  sheet: Sheet | null;
   confirmDel: boolean;
   panel: PlayerPanel | null;
   confirmAll: boolean;
@@ -59,7 +59,6 @@ interface Ui {
   sheetEnter: boolean;
   lastPts: number[] | null;
   lastDone: boolean[] | null;
-  bumpPrev: number[] | null;
   stepIdx: number;
   grow: string | null;
   enterT?: number;
@@ -69,7 +68,7 @@ interface Ui {
 /* ---------- state ---------- */
 function parseMatch(text: string | null): MatchState | null { try { const s = JSON.parse(text!); return s && Array.isArray(s.sides) ? s : null; } catch { return null; } }
 // stringify now, so the write queued last carries the latest state
-function persist() { store.write('match', JSON.stringify(S)).catch(() => {}); }
+function persist() { if (matchWritable) store.write('match', JSON.stringify(S)).catch(() => {}); }
 const freshState = (): LinkedMatch => ({ lang: 'de', target: 11, sides: [], rounds: [], live: [], startedAt: Date.now() });
 const blankRound = (n: number, scope?: number[]): Round => ({ scope: scope ? scope.slice() : Array(n).fill(0), carte: null, denari: null, settebello: null, primiera: null });
 const blankSetup = (): Setup => ({ sides: [{ name: '', color: 0 }, { name: '', color: 1 }], target: 11, customTarget: '', teams: false, reBello: false, napola: false, dealer: 0 });
@@ -77,8 +76,9 @@ const blankSetup = (): Setup => ({ sides: [{ name: '', color: 0 }, { name: '', c
 // loaded before anything renders, so a running match never flashes the empty setup first
 const savedMatch = await store.read('match');
 const loadedMatch = parseMatch(savedMatch);
-// an unreadable file is kept aside before the next save would overwrite it
-if (savedMatch != null && !loadedMatch) await store.keepAside('match').catch(() => {});
+// an unreadable file is kept aside first; if that fails, nothing may overwrite it this session
+let matchWritable = true;
+if (savedMatch != null && !loadedMatch) await store.keepAside('match').catch(() => { matchWritable = false; });
 // saves from before history have no start time; the link to history only has to hold from here on
 let S: LinkedMatch = loadedMatch ? { ...loadedMatch, startedAt: loadedMatch.startedAt ?? Date.now() } : freshState();
 
@@ -100,16 +100,15 @@ const newId = () => crypto.randomUUID();
 // after every change to the rounds: a won match is in history, an un-won one is not
 function syncHistory() { if (historyEnabled) setHistory(syncFinishedMatch(H, S, Date.now(), newId)); }
 
-const ui: Ui = { tab: 'game', setup: S.sides.length ? null : blankSetup(), draft: null, detail: null, askingConsent: false, editIndex: null, confirmDel: false, panel: null, confirmAll: false, calc: null, calcCell: null,
+const ui: Ui = { tab: 'game', setup: S.sides.length ? null : blankSetup(), sheet: null, confirmDel: false, panel: null, confirmAll: false, calc: null, calcCell: null,
   popIdx: -1, picked: null, viewKey: '', shownTot: null, undo: null, dismissed: [],
-  sheetWarns: [], sheetEnter: false, lastPts: null, lastDone: null, bumpPrev: null, stepIdx: -1, grow: null, parked: null };
+  sheetWarns: [], sheetEnter: false, lastPts: null, lastDone: null, stepIdx: -1, grow: null, parked: null };
 const t = () => T[S.lang] || T.de;
 
 installSprites();
 applyTheme();
 
 /* ---------- motion: things that appear or leave grow and shrink in place instead of jumping ---------- */
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const EASE = 'cubic-bezier(.2, .8, .2, 1)';
 function expand(el: HTMLElement | null) {
   if (!el || calm()) return;
@@ -139,8 +138,7 @@ function syncWarns(box: HTMLElement | null, warns: Warning[], animate = true) {
     if (el.dataset.leaving) return;
     const w = want.get(el.dataset.k!);
     if (!w) { animate ? collapse(el, () => el.remove()) : el.remove(); return; }
-    const tmp = document.createElement('div'); tmp.innerHTML = warnHtml(w);
-    el.querySelector('span')!.textContent = tmp.querySelector('span')!.textContent;
+    el.querySelector('span')!.textContent = warningText(t(), w, nameOf);
     want.delete(el.dataset.k!);
   });
   want.forEach(w => {
@@ -161,11 +159,13 @@ const result = (tot: number[]) => gameResult(tot, S.target);
 const winnerOf = (tot: number[]) => { const r = result(tot); return r && 'winner' in r ? r.winner : null; };
 
 /* ---------- helpers ---------- */
-const colIdx = (i: number) => (S.sides[i]?.color ?? i) % COLORS;
-const col = (i: number) => `var(--s${colIdx(i) + 1})`;
-const suitOf = (i: number) => SUITS[colIdx(i) % 4];
+const colorOf = (i: number) => S.sides[i]?.color ?? i;
+const col = (i: number) => sideColor(colorOf(i));
+const suitOf = (i: number) => SUITS[colorOf(i) % 4];
 const nameOf = (i: number) => S.sides[i].name || t().namePh(i + 1, S.teams);
-const sw = (c: string) => `<span class="swatch" style="--c:${c}"></span>`;
+const isUnderway = () => S.sides.length > 0 && (S.rounds.length > 0 || S.live.some(Boolean));
+// the first colour no side has yet, or the last one once all are taken
+function freeColor(sides: Side[]) { let c = 0; while (sides.some(s => s.color === c) && c < COLORS - 1) c++; return c; }
 
 /* ---------- views ---------- */
 function gameView() {
@@ -218,15 +218,7 @@ function gameView() {
 
   if (S.rounds.length) {
     html += `<div class="meta" style="margin-top:8px"><span class="eyebrow">${L.history}</span></div>`;
-    const rows = S.rounds.map((r, ri) => {
-      const p = scoreRound(r, n);
-      return `<tr data-act="edit-round" data-i="${ri}" tabindex="0"><td>${ri + 1}</td>${p.map(v => `<td class="${v ? '' : 'zero'}">${v ? '+' + v : '0'}</td>`).join('')}<td class="edit">›</td></tr>`;
-    }).join('');
-    html += `<div class="hist"><table>
-      <thead><tr><th>#</th>${S.sides.map((_, i) => `<th><span>${sw(col(i))}${esc(nameOf(i))}</span></th>`).join('')}<th></th></tr></thead>
-      <tbody>${rows}</tbody>
-      <tfoot><tr><td>${L.total}</td>${tot.map(v => `<td>${v}</td>`).join('')}<td></td></tr></tfoot>
-    </table></div>`;
+    html += roundsTable(L.total, S.sides.map((_, i) => ({ name: nameOf(i), color: col(i) })), S.rounds, true);
   }
   if (!over) html += `<button class="btn ghost" data-act="new-game">${L.newGame}</button>`;
   html += endmark();
@@ -266,7 +258,6 @@ function patchLive(i: number) {
 }
 function setupView() {
   const L = t(), d = ui.setup!;
-  const running = S.sides.length && (S.rounds.length || S.live.some(Boolean));
   const used = d.sides.map(s => playerKey(s.name));
   const recent = historyEnabled ? recentNames(H, 8).filter(name => !used.includes(playerKey(name))) : [];
   const setupName = (s: Side, i: number) => s.name.trim() || L.namePh(i + 1, d.teams);
@@ -279,7 +270,7 @@ function setupView() {
       <span class="eyebrow">${L.sides}</span>
       <div class="setup-rows">${d.sides.map((s, i) => `
         <div class="setup-row" id="setup-row-${i}">
-          <button class="colorbtn" style="--c:var(--s${s.color % COLORS + 1})" data-act="setup-color" data-i="${i}" aria-label="${L.color}">${spr(SUITS[s.color % 4], 2)}</button>
+          <button class="colorbtn" style="--c:${sideColor(s.color)}" data-act="setup-color" data-i="${i}" aria-label="${L.color}">${spr(SUITS[s.color % 4], 2)}</button>
           <input class="text" id="setup-name-${i}" data-in="setup-name" data-i="${i}" value="${esc(s.name)}" placeholder="${esc(L.namePh(i + 1, d.teams))}" autocomplete="off" autocapitalize="words" enterkeyhint="next">
           <button class="iconbtn" data-act="setup-remove" data-i="${i}" aria-label="${L.remove}" ${d.sides.length <= 2 ? 'disabled' : ''}>×</button>
         </div>`).join('')}</div>
@@ -291,12 +282,12 @@ function setupView() {
       <span class="eyebrow">${L.target}</span>
       <div class="chips targets">${PRESET_TARGETS.map(v => `<button class="chip target-chip ${d.target === v ? 'on' : ''}" style="--c:var(--accent)" data-act="setup-target" data-v="${v}" aria-pressed="${d.target === v}">${v}</button>`).join('')}
         <button class="chip target-chip ${custom ? 'on' : ''}" style="--c:var(--accent)" data-act="setup-target" data-v="custom" aria-pressed="${custom}">${L.customTarget}</button></div>
-      ${custom ? `<div class="custom-target" id="custom-target"><input class="text" id="setup-target-custom" data-in="setup-target" type="number" inputmode="numeric" min="5" max="61" value="${esc(d.customTarget)}" aria-label="${L.customTargetLbl}" aria-describedby="target-hint" enterkeyhint="done">
+      ${custom ? `<div class="custom-target" id="custom-target"><input class="text" id="setup-target-custom" data-in="setup-target" type="number" inputmode="numeric" min="${TARGET_MIN}" max="${TARGET_MAX}" value="${esc(d.customTarget)}" aria-label="${L.customTargetLbl}" aria-describedby="target-hint" enterkeyhint="done">
         <p class="hint" id="target-hint">${L.targetRange}</p></div>` : ''}
     </div>
     <div class="field">
       <span class="eyebrow">${L.firstDealer}</span>
-      <div class="chips">${d.sides.map((s, i) => `<button class="chip ${d.dealer === i ? 'on' : ''}" style="--c:var(--s${s.color % COLORS + 1})" id="setup-dealer-${i}" data-act="setup-dealer" data-i="${i}" aria-pressed="${d.dealer === i}"><span class="check"></span><span class="dname">${esc(setupName(s, i))}</span></button>`).join('')}</div>
+      <div class="chips">${d.sides.map((s, i) => `<button class="chip ${d.dealer === i ? 'on' : ''}" style="--c:${sideColor(s.color)}" id="setup-dealer-${i}" data-act="setup-dealer" data-i="${i}" aria-pressed="${d.dealer === i}"><span class="check"></span><span class="dname">${esc(setupName(s, i))}</span></button>`).join('')}</div>
       <p class="hint">${L.dealerHint}</p>
     </div>
     <div class="field">
@@ -304,7 +295,7 @@ function setupView() {
       <div class="opts">${option('setup-rebello', d.reBello, 'Re bello', L.reBelloSub)}${option('setup-napola', d.napola, 'Napola', L.napolaSub)}</div>
     </div>
     <button class="btn primary block" data-act="setup-start">${L.start}</button>
-    ${running ? `<p class="hint" style="text-align:center">${L.replaceWarn}</p>` : ''}
+    ${isUnderway() ? `<p class="hint" style="text-align:center">${L.replaceWarn}</p>` : ''}
     ${S.sides.length ? `<button class="btn ghost" data-act="setup-cancel">${L.cancel}</button>` : ''}`;
 }
 
@@ -365,14 +356,14 @@ function napolaRun(d: Round) {
     <div class="stepper"><button data-act="napola-len" data-v="-1" aria-label="−" ${cards <= 3 ? 'disabled' : ''}>−</button><output>${cards}</output><button data-act="napola-len" data-v="1" aria-label="+" ${cards >= 10 ? 'disabled' : ''}>+</button></div></div>`;
 }
 
-function sheetView() {
-  const L = t(), d = ui.draft!, n = S.sides.length;
-  const roundNo = ui.editIndex != null ? ui.editIndex + 1 : S.rounds.length + 1;
+function sheetView({ draft: d, editIndex }: RoundSheet) {
+  const L = t(), n = S.sides.length;
+  const roundNo = editIndex != null ? editIndex + 1 : S.rounds.length + 1;
   const pts = scoreRound(d, n);
   const all = matchTotals();
-  const base = ui.editIndex != null ? all.map((v, i) => v - scoreRound(S.rounds[ui.editIndex!], n)[i]) : all;
+  const base = editIndex != null ? all.map((v, i) => v - scoreRound(S.rounds[editIndex], n)[i]) : all;
   // a new round starts from what the cards show (saved points plus live scopas)
-  const from = ui.editIndex != null ? base : liveTotals();
+  const from = editIndex != null ? base : liveTotals();
   const names: Record<Category, string> = { carte: 'Carte', denari: 'Denari', settebello: 'Settebello', primiera: 'Primiera' };
   const openN = CATS.filter(k => d[k] == null).length;
   ui.sheetWarns = sanity(d, ui.calc, n, S.teams).filter(w => !ui.dismissed.includes(w.key));
@@ -383,7 +374,7 @@ function sheetView() {
     </section>`;
   return `
   <div class="sheet-top" id="sheet-top"><div class="grabber" aria-hidden="true"></div>
-  <div class="sheet-head"><h2>${ui.editIndex != null ? L.editRound(roundNo) : L.sheetTitle(roundNo)}</h2><button class="btn ghost" data-act="close-sheet">${L.close}</button></div></div>
+  <div class="sheet-head"><h2>${editIndex != null ? L.editRound(roundNo) : L.sheetTitle(roundNo)}</h2><button class="btn ghost" data-act="close-sheet">${L.close}</button></div></div>
   <div class="sheet-body ${ui.sheetEnter ? 'enter' : ''}" id="sheet-body">
     <section class="cat done scope-cat">
       <div class="cat-head"><div>${spr('broom', 2)}<div><h3>Scope</h3><span class="sub">${L.scopeSub}</span></div></div></div>
@@ -399,15 +390,15 @@ function sheetView() {
     ${S.reBello ? extraCat('reBello', 'Re bello', L.reBelloSub, [['R', 'denari']], d.reBello ?? null) : ''}
     ${S.napola ? extraCat('napola', 'Napola', L.napolaSub, [['A', 'denari'], ['2', 'denari'], ['3', 'denari']],
       d.napola && d.napola !== 'none' ? d.napola.side : d.napola ?? null, napolaRun(d)) : ''}
-    ${ui.editIndex != null ? (ui.confirmDel
-      ? `<div class="confirm"><span>${L.delSure}</span><button class="btn danger" data-act="del-yes">${L.yesDel}</button><button class="btn ghost" data-act="del-no">${L.cancel}</button></div>`
-      : `<button class="btn ghost danger" data-act="del-round">${L.del}</button>`) : ''}
+    ${editIndex != null ? (ui.confirmDel
+      ? confirmBox(L, L.delSure, 'del-yes', 'confirm-del-no')
+      : `<button class="btn ghost danger" data-act="confirm-del">${L.del}</button>`) : ''}
   </div>
   <div class="sheet-foot">
     <div class="warns" id="sheet-warns" role="status"></div>
     <div class="progress-row"><div class="progress" aria-hidden="true">${CATS.map((k, j) => `<i class="${d[k] != null ? 'done' : ''} ${d[k] != null && ui.lastDone && !ui.lastDone[j] ? 'new' : ''}"></i>`).join('')}</div><span class="${openN ? 'open' : 'ok'}">${openN ? L.stillOpen(openN) : L.allSet}</span></div>
-    <div class="preview">${S.sides.map((_, i) => `<span class="${pts[i] ? 'up' : ''}" style="--c:${col(i)}">${sw(col(i))}<em>${esc(nameOf(i))}</em><span class="tot">${from[i]}</span><span class="arrow">→</span><b class="${ui.bumpPrev && pts[i] !== ui.bumpPrev[i] ? 'bump' : ''}">${base[i] + pts[i]}</b></span>`).join('')}</div>
-    <button class="btn primary block" data-act="save-round">${ui.editIndex != null ? L.saveChanges : L.save}</button>
+    <div class="preview">${S.sides.map((_, i) => `<span class="${pts[i] ? 'up' : ''}" style="--c:${col(i)}">${sw(col(i))}<em>${esc(nameOf(i))}</em><span class="tot">${from[i]}</span><span class="arrow">→</span><b class="${ui.lastPts && pts[i] !== ui.lastPts[i] ? 'bump' : ''}">${base[i] + pts[i]}</b></span>`).join('')}</div>
+    <button class="btn primary block" data-act="save-round">${editIndex != null ? L.saveChanges : L.save}</button>
   </div>`;
 }
 
@@ -486,18 +477,17 @@ function animateScores(gain = true) {
 }
 
 function renderSheet() {
-  const panel = document.getElementById('sheet-panel')!;
-  if (ui.askingConsent) { panel.innerHTML = consentSheet(); return; }
-  if (ui.detail) {
-    const m = H.matches.find(x => x.id === ui.detail);
+  const panel = document.getElementById('sheet-panel')!, sheet = ui.sheet;
+  if (!sheet) return;
+  if (sheet.kind === 'consent') { panel.innerHTML = consentSheet(); return; }
+  if (sheet.kind === 'match') {
+    const m = H.matches.find(x => x.id === sheet.matchId);
     if (m) panel.innerHTML = matchSheet(t(), S.lang, m, ui.confirmDel);
     return;
   }
-  const before = ui.lastPts;
   const prev = document.getElementById('sheet-body')?.scrollTop || 0;
-  ui.bumpPrev = before;
   const oldBox = ui.sheetEnter ? null : document.getElementById('sheet-warns');
-  panel.innerHTML = sheetView();
+  panel.innerHTML = sheetView(sheet);
   syncWarns(adoptBox('sheet-warns', oldBox), ui.sheetWarns, !ui.sheetEnter);
   const body = document.getElementById('sheet-body')!;
   if (ui.grow) {
@@ -513,24 +503,24 @@ function renderSheet() {
     ui.grow = null;
   }
   body.scrollTop = prev;
-  ui.lastPts = scoreRound(ui.draft!, S.sides.length);
-  ui.lastDone = CATS.map(k => ui.draft![k] != null);
-  ui.picked = null; ui.stepIdx = -1; ui.sheetEnter = false; ui.bumpPrev = null;
+  ui.lastPts = scoreRound(sheet.draft, S.sides.length);
+  ui.lastDone = CATS.map(k => sheet.draft[k] != null);
+  ui.picked = null; ui.stepIdx = -1; ui.sheetEnter = false;
 }
 function openSheet(draft: Round, editIndex: number | null) {
-  ui.draft = draft; ui.detail = null; ui.editIndex = editIndex; ui.confirmDel = false; ui.calc = null; ui.calcCell = null; ui.sheetEnter = true; ui.lastPts = null; ui.lastDone = null;
+  ui.sheet = { kind: 'round', draft, editIndex }; ui.confirmDel = false; ui.calc = null; ui.calcCell = null; ui.sheetEnter = true; ui.lastPts = null; ui.lastDone = null;
   showSheet();
 }
 function openMatchSheet(id: string) {
-  ui.detail = id; ui.draft = null; ui.confirmDel = false;
+  ui.sheet = { kind: 'match', matchId: id }; ui.confirmDel = false;
   showSheet();
 }
 // Asked once after the first win, once the round's undo toast is gone, so the sheet neither covers the win nor the undo.
 function askConsentLater() {
   if (!isAnalyticsAvailable() || consent() !== null) return;
   setTimeout(() => {
-    if (ui.draft || ui.detail || ui.askingConsent || consent() !== null) return;
-    ui.askingConsent = true;
+    if (ui.sheet || consent() !== null) return;
+    ui.sheet = { kind: 'consent' };
     showSheet();
   }, 5200);
 }
@@ -543,16 +533,16 @@ function showSheet() {
   requestAnimationFrame(() => requestAnimationFrame(() => sheet.classList.add('open')));
 }
 function closeSheet(saved?: boolean) {
-  const sheet = document.getElementById('sheet')!;
+  const sheet = document.getElementById('sheet')!, open = ui.sheet;
   // a new round closed without saving stays parked, so a stray tap on the backdrop loses nothing
-  if (!saved && ui.editIndex == null && ui.draft && CATS.some(k => ui.draft![k] != null)) ui.parked = ui.draft;
+  if (!saved && open?.kind === 'round' && open.editIndex == null && CATS.some(k => open.draft[k] != null)) ui.parked = open.draft;
   // closing the question without answering counts as no, so it is never asked twice
-  if (ui.askingConsent) { ui.askingConsent = false; void setConsent(false); }
-  ui.draft = null; ui.detail = null;
+  if (open?.kind === 'consent') setConsent(false);
+  ui.sheet = null;
   const panel = document.getElementById('sheet-panel')!; panel.style.transform = ''; panel.classList.remove('dragging');
   sheet.classList.remove('open');
   document.body.style.overflow = '';
-  setTimeout(() => { if (!ui.draft && !ui.detail && !ui.askingConsent) sheet.hidden = true; }, 380);
+  setTimeout(() => { if (!ui.sheet) sheet.hidden = true; }, 380);
 }
 
 let toastTimer: number | undefined;
@@ -570,7 +560,7 @@ function toast(msg: string, withUndo: boolean) {
 }
 
 function confetti() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (calm()) return;
   const box = document.createElement('div');
   box.className = 'confetti';
   box.innerHTML = Array.from({ length: 48 }, (_, k) => `<i style="left:${Math.random() * 100}%;--c:var(--s${k % 4 + 1});--d:${1.6 + Math.random() * 1.4}s;--delay:${Math.random() * .5}s;--dx:${(Math.random() - .5) * 120}px;--r:${(Math.random() - .5) * 720}deg"></i>`).join('');
@@ -602,9 +592,9 @@ document.addEventListener('click', e => {
   const el = (e.target as Element).closest<HTMLElement>('[data-act]');
   if (!el) return;
   const act = el.dataset.act, v = el.dataset.v!, i = +el.dataset.i!;
-  const d = ui.draft!, L = t();
+  const round = ui.sheet?.kind === 'round' ? ui.sheet : null, d = round?.draft!, L = t();
   switch (act) {
-    case 'lang': S.lang = v as MatchState['lang']; persist(); render(); if (ui.draft || ui.detail || ui.askingConsent) renderSheet(); return;
+    case 'lang': S.lang = v as MatchState['lang']; persist(); render(); if (ui.sheet) renderSheet(); return;
     case 'theme-menu': setThemeMenu(!isThemeMenuOpen()); return;
     case 'theme': setTheme(v, L); return;
     case 'tab': if (ui.tab === v) return; ui.tab = v as Ui['tab']; if (v !== 'game') track(featureUsed(v as 'rules' | 'history')); render(); window.scrollTo(0, 0); return;
@@ -628,9 +618,8 @@ document.addEventListener('click', e => {
       S.dealer = ((i - S.rounds.length) % n + n) % n; persist(); haptic('tap'); render(); return;
     }
     case 'setup-add': {
-      const setup = ui.setup!, used = setup.sides.map(s => s.color);
-      let c = 0; while (used.includes(c) && c < COLORS - 1) c++;
-      setup.sides.push({ name: '', color: c }); ui.grow = `#setup-row-${setup.sides.length - 1}`; render();
+      const setup = ui.setup!;
+      setup.sides.push({ name: '', color: freeColor(setup.sides) }); ui.grow = `#setup-row-${setup.sides.length - 1}`; render();
       document.getElementById(`setup-name-${setup.sides.length - 1}`)?.focus();
       return;
     }
@@ -662,9 +651,7 @@ document.addEventListener('click', e => {
       const setup = ui.setup!, empty = setup.sides.findIndex(s => !s.name.trim());
       if (empty >= 0) setup.sides[empty].name = v;
       else if (setup.sides.length < 8) {
-        const used = setup.sides.map(s => s.color);
-        let c = 0; while (used.includes(c) && c < COLORS - 1) c++;
-        setup.sides.push({ name: v, color: c }); ui.grow = `#setup-row-${setup.sides.length - 1}`;
+        setup.sides.push({ name: v, color: freeColor(setup.sides) }); ui.grow = `#setup-row-${setup.sides.length - 1}`;
       }
       haptic('tap'); render(); return;
     }
@@ -677,7 +664,7 @@ document.addEventListener('click', e => {
         document.getElementById('setup-target-custom')?.focus();
         return;
       }
-      const old = S, abandoned = old.sides.length > 0 && (old.rounds.length > 0 || old.live.some(Boolean)) && winnerOf(matchTotals()) == null;
+      const old = S, abandoned = isUnderway() && winnerOf(matchTotals()) == null;
       S = { lang: S.lang, target, teams: !!setup.teams, reBello: setup.reBello, napola: setup.napola, dealer: Math.min(setup.dealer, setup.sides.length - 1),
         sides: setup.sides.map((s, k) => ({ name: s.name.trim() || L.namePh(k + 1, setup.teams), color: s.color })), rounds: [], live: setup.sides.map(() => 0),
         seriesId: null, startedAt: Date.now() };
@@ -686,7 +673,7 @@ document.addEventListener('click', e => {
       dropUndo(); ui.setup = null; ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); window.scrollTo(0, 0); return;
     }
     case 'open-round': openSheet(ui.parked ? { ...ui.parked, scope: S.live.slice() } : blankRound(S.sides.length, S.live), null); return;
-    case 'edit-round': openSheet(JSON.parse(JSON.stringify(S.rounds[i])), i); return;
+    case 'edit-round': openSheet(structuredClone(S.rounds[i]), i); return;
     case 'close-sheet': closeSheet(); return;
     case 'scope': d.scope[i] = Math.max(0, d.scope[i] + +v); ui.stepIdx = i; renderSheet(); return;
     case 'pick': {
@@ -710,12 +697,12 @@ document.addEventListener('click', e => {
       renderSheet(); return;
     }
     case 'calc':
-      if (ui.calc) { collapse(document.querySelector<HTMLElement>('.prim'), () => { if (!ui.draft) return; ui.calc = null; ui.calcCell = null; renderSheet(); }); return; }
+      if (ui.calc) { collapse(document.querySelector<HTMLElement>('.prim'), () => { if (ui.sheet?.kind !== 'round') return; ui.calc = null; ui.calcCell = null; renderSheet(); }); return; }
       track(featureUsed('primiera_calculator'));
       ui.calc = S.sides.map(() => ['', '', '', '']); ui.calcCell = [0, 0]; ui.grow = '.prim'; renderSheet(); return;
     case 'pcell': {
       const si = +el.dataset.s!, cur = ui.calcCell;
-      if (cur && cur[0] === i && cur[1] === si) { collapse(document.querySelector<HTMLElement>('.picker'), () => { if (!ui.draft) return; ui.calcCell = null; renderSheet(); }); return; }
+      if (cur && cur[0] === i && cur[1] === si) { collapse(document.querySelector<HTMLElement>('.picker'), () => { if (ui.sheet?.kind !== 'round') return; ui.calcCell = null; renderSheet(); }); return; }
       ui.calcCell = [i, si]; if (!cur || cur[0] !== i) ui.grow = '.picker'; renderSheet(); return;
     }
     case 'pcard': {
@@ -733,8 +720,8 @@ document.addEventListener('click', e => {
     case 'save-round': {
       const before = JSON.stringify(S);
       const wasOver = winnerOf(matchTotals()) != null;
-      const no = ui.editIndex != null ? ui.editIndex + 1 : S.rounds.length + 1;
-      if (ui.editIndex != null) S.rounds[ui.editIndex] = d;
+      const editIndex = round!.editIndex, no = editIndex != null ? editIndex + 1 : S.rounds.length + 1;
+      if (editIndex != null) S.rounds[editIndex] = d;
       else { S.rounds.push(d); S.live = S.sides.map(() => 0); ui.dismissed = []; ui.parked = null; }
       persist(); syncHistory(); closeSheet(true); render();
       ui.undo = { kind: 'match', state: before }; toast(L.saved(no), true);
@@ -758,22 +745,21 @@ document.addEventListener('click', e => {
       if (box.id === 'sheet-warns') ui.sheetWarns = ui.sheetWarns.filter(w => w.key !== v);
       return;
     }
-    case 'del-round': ui.confirmDel = true; renderSheet(); return;
-    case 'del-no': ui.confirmDel = false; renderSheet(); return;
-    case 'del-yes': { const before = JSON.stringify(S); S.rounds.splice(ui.editIndex!, 1); persist(); syncHistory(); closeSheet(true); render(); ui.undo = { kind: 'match', state: before }; toast(L.deleted, true); return; }
+    case 'confirm-del': ui.confirmDel = true; renderSheet(); return;
+    case 'confirm-del-no': ui.confirmDel = false; renderSheet(); return;
+    case 'del-yes': { const before = JSON.stringify(S); S.rounds.splice(round!.editIndex!, 1); persist(); syncHistory(); closeSheet(true); render(); ui.undo = { kind: 'match', state: before }; toast(L.deleted, true); return; }
     case 'hist-open': openMatchSheet(v); return;
-    case 'hist-del': ui.confirmDel = true; renderSheet(); return;
-    case 'hist-del-no': ui.confirmDel = false; renderSheet(); return;
-    case 'hist-del-yes': { const before = H; setHistory(deleteMatch(H, ui.detail!)); closeSheet(true); render(); toastHistoryUndo(L.matchDeleted, before); return; }
+    case 'hist-del-yes': {
+      if (ui.sheet?.kind !== 'match') return;
+      const before = H; setHistory(deleteMatch(H, ui.sheet.matchId)); closeSheet(true); render(); toastHistoryUndo(L.matchDeleted, before); return;
+    }
     case 'hist-del-all': ui.confirmAll = true; render(); return;
     case 'hist-del-all-no': ui.confirmAll = false; render(); return;
-    case 'hist-del-all-yes': { const before = H; setHistory(deleteAll()); ui.confirmAll = false; ui.panel = null; render(); toastHistoryUndo(L.allDeleted, before); return; }
+    case 'hist-del-all-yes': { const before = H; setHistory(emptyHistory()); ui.confirmAll = false; ui.panel = null; render(); toastHistoryUndo(L.allDeleted, before); return; }
     case 'h2h-pick': ui.panel = ui.panel?.key === v ? null : { key: v, mode: 'stats' }; if (ui.panel) track(featureUsed('head_to_head')); render(); return;
-    case 'consent': ui.askingConsent = false; closeSheet(true); void setConsent(v === 'yes'); return;
-    case 'analytics-toggle': setConsent(consent() !== 'yes').then(render); return;
-    case 'h2h-merge': ui.panel = { key: ui.panel!.key, mode: 'merge' }; render(); return;
-    case 'h2h-del': ui.panel = { key: ui.panel!.key, mode: 'delete' }; render(); return;
-    case 'h2h-back': ui.panel = { key: ui.panel!.key, mode: 'stats' }; render(); return;
+    case 'consent': ui.sheet = null; closeSheet(true); setConsent(v === 'yes'); return;
+    case 'analytics-toggle': setConsent(consent() !== 'yes'); render(); return;
+    case 'h2h-mode': ui.panel = { key: ui.panel!.key, mode: v as PlayerPanel['mode'] }; render(); return;
     case 'h2h-merge-into': {
       const into = players(H).find(p => p.key === v);
       if (!into) return;
@@ -810,7 +796,7 @@ document.addEventListener('keydown', e => {
   const target = e.target as HTMLElement;
   if ((e.key === 'Enter' || e.key === ' ') && target.matches('tr[data-act]')) { e.preventDefault(); target.click(); }
   if (e.key === 'Escape' && isThemeMenuOpen()) setThemeMenu(false);
-  if (e.key === 'Escape' && (ui.draft || ui.detail || ui.askingConsent)) closeSheet();
+  if (e.key === 'Escape' && ui.sheet) closeSheet();
   if (e.key === 'Enter' && target.dataset.in === 'setup-name') {
     e.preventDefault();
     const next = document.getElementById(`setup-name-${+target.dataset.i! + 1}`);
