@@ -11,11 +11,15 @@ The app is a Capacitor shell around the Vite build in `dist/`. Bundle ID `com.ja
 
 Uploading a build, submitting for review and changing App Store Connect are all outward-facing. Prepare everything, show what will be sent, then ask. Archiving and simulator work are fine without asking.
 
+## Two teams: always the personal one
+
+Jan's Apple ID is in two teams, ilert (work) and his personal one. Scopa belongs only to the **personal** team. The personal Team ID is the `teamID` in `ios/ExportOptions.plist`, and `DEVELOPMENT_TEAM` in the Xcode project must be the same value. If either is missing or they differ, stop and ask. Never pick a team yourself, and never use ilert's.
+
 ## 0. One-time setup (Jan does these, once)
 
 - In Xcode → Settings → Accounts, add the Apple ID. In the App target → Signing & Capabilities, pick the team with "Automatically manage signing" on. This writes `DEVELOPMENT_TEAM` into the project, which gets committed.
-- In App Store Connect → Apps → +, create the app: name "Scopa Score: Segnapunti", bundle ID `com.janarn.scopa`, primary language German.
-- Optional, for uploads without the Xcode account: App Store Connect → Users and Access → Integrations → create an API key with the App Manager role.
+- In App Store Connect → Apps → +, first check that the team switcher (top right) shows the personal account and not ilert, then create the app: name "Scopa Score: Segnapunti", bundle ID `com.janarn.scopa`, primary language German.
+- Optional, for uploads without the Xcode account: App Store Connect → Users and Access → Integrations → create an API key with the App Manager role. Do this **while the personal account is selected** in the team switcher (top right). A key from the personal team cannot upload into ilert's account.
   - Save the `.p8` file to `~/.appstoreconnect/AuthKey_<KEYID>.p8`, outside the repo.
   - Put the key ID and issuer ID in `~/.appstoreconnect/env`.
   - Never read, print or copy the `.p8`.
@@ -39,6 +43,14 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
 ```
 
 `build/` is git-ignored. If signing fails, the cause is usually step 0 (no team selected). Say so and stop.
+
+Then check that the archive was signed by the personal team. Do not upload if this prints anything:
+
+```
+expected=$(plutil -extract teamID raw ios/ExportOptions.plist)
+actual=$(plutil -extract ApplicationProperties.Team raw build/Scopa.xcarchive/Info.plist)
+[ "$expected" = "$actual" ] || echo "WRONG TEAM: archive=$actual expected=$expected"
+```
 
 ## 3. Upload to TestFlight (ask first)
 
