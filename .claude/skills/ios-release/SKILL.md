@@ -115,3 +115,13 @@ Kept in `store/<de|en>/` as plain files: `name.txt`, `subtitle.txt`, `keywords.t
 - Fill `release_notes.txt` in DE and EN.
 - Have the TestFlight build on Jan's phone checked by Jan: a real game, kill and relaunch, history.
 - Then Jan presses "Submit for Review".
+
+## Launch day (only after Apple approves; every step needs Jan's go)
+
+The website and `main` stay untouched until the app is live. Then, in this order:
+
+1. In repo Settings → Pages, switch Source to "GitHub Actions" (Jan, in the browser).
+2. Set the repo variable `VITE_APP_STORE_ID` to the app's numeric Apple ID (`gh variable set VITE_APP_STORE_ID`).
+3. Flip `historyEnabled` in `src/platform.ts` to `true`, so the web gets history, head-to-head and Rematch, and commit it.
+4. Merge `ios-app` into `main` through a PR. The Pages workflow builds and deploys.
+5. Check the site on Android Chrome (no App Store notice) and iPhone Safari (Smart App Banner shown). Check that an existing home-screen install still has its running match.
