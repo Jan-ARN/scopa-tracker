@@ -7,7 +7,7 @@ import { seriesStatus } from './core/series';
 import type { Category, CategoryWinner, History, MatchState, PrimieraCell, PrimieraTable, Round, Side, SideIndex } from './core/types';
 import { esc } from './escape';
 import { historyView, matchSheet, players, type PlayerPanel } from './historyView';
-import { T, warningText } from './i18n';
+import { T, deviceLang, warningText } from './i18n';
 import { type LinkedMatch, startRematch, syncFinishedMatch } from './matchRecord';
 import { haptic, historyEnabled, isApp, keepAwake, store } from './platform';
 import { RULES } from './rules';
@@ -67,7 +67,7 @@ interface Ui {
 /* ---------- state ---------- */
 // stringify now, so the write queued last carries the latest state
 function persist() { if (matchWritable) store.write('match', JSON.stringify(S)).catch(() => {}); }
-const freshState = (): LinkedMatch => ({ lang: 'de', target: 11, sides: [], rounds: [], live: [], startedAt: Date.now() });
+const freshState = (): LinkedMatch => ({ lang: deviceLang(navigator.languages), target: 11, sides: [], rounds: [], live: [], startedAt: Date.now() });
 const blankRound = (n: number, scope?: number[]): Round => ({ scope: scope ? scope.slice() : Array(n).fill(0), carte: null, denari: null, settebello: null, primiera: null });
 const blankSetup = (): Setup => ({ sides: [{ name: '', color: 0 }, { name: '', color: 1 }], target: 11, customTarget: '', teams: false, reBello: false, napola: false, dealer: 0 });
 

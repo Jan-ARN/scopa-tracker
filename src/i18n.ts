@@ -122,5 +122,7 @@ const en: Strings = {
 
 export const T: Record<Lang, Strings> = { de, en };
 
+export const deviceLang = (preferred: readonly string[]): Lang => preferred[0]?.toLowerCase().startsWith('de') ? 'de' : 'en';
+
 export const warningText = (L: Strings, w: Warning, name: NameOf): string =>
   (L.warn[w.kind] as (w: Warning, name: NameOf) => string)(w, name);

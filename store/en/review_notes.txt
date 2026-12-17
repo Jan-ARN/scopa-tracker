@@ -17,6 +17,6 @@ How to test in about two minutes:
 5. Tap "Rematch" to start game 2 of a best-of-three series.
 6. Open the History tab to see the finished match and the head-to-head record.
 
-The app starts in German. Tap "EN" at the top of the screen to switch to English first. In German the buttons read "Runde werten" (Score round), "Revanche" (Rematch) and "Verlauf" (History).
+The app starts in the device language: German on German devices, English otherwise. "DE"/"EN" at the top switches it. In German the buttons read "Runde werten" (Score round), "Revanche" (Rematch) and "Verlauf" (History).
 
 Analytics is opt-in: the app asks once, after the first finished match, and sends nothing unless the user taps "Yes". It can be switched off anytime under Rules > Privacy. Payloads contain no names, no free text and no device identifier.
