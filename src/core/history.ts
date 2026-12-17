@@ -8,7 +8,6 @@ export const playerKey = (name: string): string => name.trim().replace(/\s+/g, '
 
 const keysOf = (m: FinishedMatch): string[] => m.sides.map(s => playerKey(s.name));
 
-/** Replaces a match with the same id, so saving the same match twice keeps one copy. */
 export const addMatch = (h: History, m: FinishedMatch): History =>
   ({ version: 1, matches: [...h.matches.filter(x => x.id !== m.id), m] });
 
@@ -30,7 +29,6 @@ export const deletePlayer = (h: History, key: string): History => mergePlayers(h
 
 export const newestFirst = (h: History): FinishedMatch[] => [...h.matches].sort((a, b) => b.finishedAt - a.finishedAt);
 
-/** Distinct names, most recently played first, each as last written. */
 export function recentNames(h: History, limit: number): string[] {
   const seen = new Map<string, string>();
   for (const m of newestFirst(h)) {
@@ -42,11 +40,10 @@ export function recentNames(h: History, limit: number): string[] {
   return [...seen.values()].slice(0, limit);
 }
 
-export interface HeadToHead { games: number; winsA: number; winsB: number; other: number }
+export interface HeadToHead { games: number; winsA: number; winsB: number; winsByOthers: number }
 
-/** Matches in which both players were sides. `other` counts wins by a third side. */
 export function headToHead(h: History, keyA: string, keyB: string): HeadToHead {
-  const out: HeadToHead = { games: 0, winsA: 0, winsB: 0, other: 0 };
+  const out: HeadToHead = { games: 0, winsA: 0, winsB: 0, winsByOthers: 0 };
   if (!keyA || !keyB || keyA === keyB) return out;
   for (const m of h.matches) {
     const keys = keysOf(m);
@@ -55,14 +52,13 @@ export function headToHead(h: History, keyA: string, keyB: string): HeadToHead {
     const winnerKey = keys[m.winner];
     if (winnerKey === keyA) out.winsA++;
     else if (winnerKey === keyB) out.winsB++;
-    else out.other++;
+    else out.winsByOthers++;
   }
   return out;
 }
 
 export interface Opponent { key: string; name: string; games: number }
 
-/** Everyone `key` has played against, most games first; `name` is the most recent spelling. */
 export function opponents(h: History, key: string): Opponent[] {
   const byKey = new Map<string, Opponent>();
   if (!key) return [];

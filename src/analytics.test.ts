@@ -21,7 +21,6 @@ const match: MatchState & { startedAt: number } = {
   rounds: [{ scope: [1, 0], carte: 0, denari: 1, settebello: 0, primiera: 'tie' }], live: [0, 0],
 };
 
-// What the spec allows in a payload, per event: field name and the type or the exact values it may take.
 const ALLOWED: Record<AnalyticsEvent['type'], Record<string, 'number' | 'boolean' | readonly string[]>> = {
   app_opened: { lang: ['de', 'en'], theme: ['auto', 'light', 'dark', 'pink'], platform: ['ios', 'web'] },
   match_started: { sides: 'number', teams: 'boolean', target: 'number', reBello: 'boolean', napola: 'boolean' },

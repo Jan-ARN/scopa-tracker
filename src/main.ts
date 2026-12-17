@@ -32,10 +32,9 @@ interface Setup {
   dealer: SideIndex;
 }
 
-/** What Undo in the toast puts back: the running match as it was, or history as it was. */
 type Undo = { kind: 'match'; state: string } | { kind: 'history'; history: History };
 
-/** What the bottom sheet shows: a round being scored (editIndex null) or edited, a finished match, or the analytics question. */
+/** editIndex is null for a round not saved yet. */
 type RoundSheet = { kind: 'round'; draft: Round; editIndex: number | null };
 type Sheet = RoundSheet | { kind: 'match'; matchId: string } | { kind: 'consent' };
 
@@ -88,7 +87,6 @@ let historyWritable = historyEnabled;
 if (historyEnabled) {
   const parsed = parseHistory(await store.read('history'));
   if (parsed.ok) H = parsed.history;
-  // an unreadable file is kept aside first; if that fails, nothing may overwrite it this session
   else await store.keepAside('history').catch(() => { historyWritable = false; });
 }
 function setHistory(h: History) {
@@ -97,7 +95,6 @@ function setHistory(h: History) {
   if (historyWritable) store.write('history', JSON.stringify(h)).catch(() => {});
 }
 const newId = () => crypto.randomUUID();
-// after every change to the rounds: a won match is in history, an un-won one is not
 function syncHistory() { if (historyEnabled) setHistory(syncFinishedMatch(H, S, Date.now(), newId)); }
 
 const ui: Ui = { tab: 'game', setup: S.sides.length ? null : blankSetup(), sheet: null, confirmDel: false, panel: null, confirmAll: false, calc: null, calcCell: null,
@@ -164,7 +161,6 @@ const col = (i: number) => sideColor(colorOf(i));
 const suitOf = (i: number) => SUITS[colorOf(i) % 4];
 const nameOf = (i: number) => S.sides[i].name || t().namePh(i + 1, S.teams);
 const isUnderway = () => S.sides.length > 0 && (S.rounds.length > 0 || S.live.some(Boolean));
-// the first colour no side has yet, or the last one once all are taken
 function freeColor(sides: Side[]) { let c = 0; while (sides.some(s => s.color === c) && c < COLORS - 1) c++; return c; }
 
 /* ---------- views ---------- */
@@ -436,7 +432,6 @@ function render() {
 
   const key = ui.tab === 'rules' ? 'rules-' + S.lang : ui.tab === 'history' ? 'history' : ui.setup ? 'setup' : 'game';
   const view = document.getElementById('view')!;
-  // views slide in from the side of the tab they belong to
   const tabOf = (k: string) => k.startsWith('rules') ? 2 : k === 'history' ? 1 : 0;
   const dir = tabOf(key) > tabOf(ui.viewKey) ? ' from-r' : tabOf(key) < tabOf(ui.viewKey) ? ' from-l' : '';
   const same = key === ui.viewKey, oldBox = same ? document.getElementById('live-warns') : null;
@@ -769,7 +764,6 @@ document.addEventListener('click', e => {
   }
 });
 
-// drag the sheet down by its top bar to close it
 {
   const panel = document.getElementById('sheet-panel')!;
   let y0: number | null = null, dy = 0, t0 = 0;
@@ -820,7 +814,6 @@ document.getElementById('tab-game-i')!.innerHTML = spr('tabGame', 1);
 document.getElementById('tab-rules-i')!.innerHTML = spr('tabRules', 1);
 document.getElementById('tab-history-i')!.innerHTML = spr('tabHistory', 1);
 if (historyEnabled) { document.getElementById('tab-history')!.hidden = false; document.getElementById('tabs')!.classList.add('three'); }
-// show the page once the font is in, or after 400 ms at the latest
 const bootWaits: Promise<unknown>[] = [new Promise(r => setTimeout(r, 400))];
 if (document.fonts) bootWaits.unshift(document.fonts.load('700 16px "Instrument Sans Variable"'));
 Promise.race(bootWaits).finally(() => { render(); document.documentElement.classList.remove('boot'); });

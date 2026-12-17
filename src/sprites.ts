@@ -215,7 +215,6 @@ function runPaths(rows: ArrayLike<string>[], groupOf: (cell: string) => string |
   return paths;
 }
 
-/** Writes the sprite symbols, the felt backdrop and the wordmark into the page. Run once at start-up. */
 export function installSprites() {
   document.getElementById('sprite')!.innerHTML = Object.entries(SPRITES).map(([id, [g, pal]]) => {
     const byColor = runPaths(g, c => pal[c]);

@@ -35,7 +35,6 @@ describe('seriesStatus', () => {
   });
 
   it('continues the series when the rematch lists the same names in another order', () => {
-    // Luca wins game 1 as side 0; the rematch lists " sara" first and "LUCA" second
     const h = hist(game(['Luca', 'Sara'], 0), game([' sara', 'LUCA'], 0));
     expect(seriesStatus(h, 's', sides('Sara', 'Luca'))).toEqual({ wins: [1, 1], game: 3, isBella: true, winner: null });
     expect(seriesStatus(h, 's', sides('Luca', 'Sara')).wins).toEqual([1, 1]);

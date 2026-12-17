@@ -6,7 +6,6 @@ export const PRIM: [Rank, number][] = [['7', 21], ['6', 18], ['A', 16], ['5', 15
 export const PRIM_PTS = Object.fromEntries(PRIM) as Record<Rank, number>;
 export const CATS: Category[] = ['carte', 'denari', 'settebello', 'primiera'];
 
-/** Points each of `n` sides gets for one round: its scopas, one per category it took outright, and the optional Re bello and Napola. */
 export function scoreRound(r: Round, n: number): number[] {
   const pts = Array.from({ length: n }, (_, i) => r.scope[i] || 0);
   for (const k of CATS) {
@@ -90,7 +89,6 @@ export function gameResult(tot: number[], target: number): GameResult {
   return top.length === 1 ? { winner: top[0] } : { tie: top };
 }
 
-/** The single side in front, or -1 while nobody has points or the lead is shared. */
 export function leadOf(cur: number[]): SideIndex {
   const max = Math.max(...cur);
   return max > 0 && cur.filter(v => v === max).length === 1 ? cur.indexOf(max) : -1;

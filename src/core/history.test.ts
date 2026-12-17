@@ -51,12 +51,12 @@ describe('add and delete', () => {
 describe('headToHead', () => {
   it('counts wins either way and wins by a third side', () => {
     const h = hist(match(['Luca', 'Sara'], 0), match(['Sara', 'Luca'], 0), match(['Luca', 'Sara'], 0), match(['Luca', 'Sara', 'Gio'], 2), match(['Luca', 'Gio'], 0));
-    expect(headToHead(h, 'luca', 'sara')).toEqual({ games: 4, winsA: 2, winsB: 1, other: 1 });
+    expect(headToHead(h, 'luca', 'sara')).toEqual({ games: 4, winsA: 2, winsB: 1, winsByOthers: 1 });
   });
 
   it('matches names regardless of case and spacing', () => {
     const h = hist(match(['  Luca ', 'SARA'], 0), match(['luca', 'sara'], 1));
-    expect(headToHead(h, playerKey('LUCA'), playerKey(' Sara'))).toEqual({ games: 2, winsA: 1, winsB: 1, other: 0 });
+    expect(headToHead(h, playerKey('LUCA'), playerKey(' Sara'))).toEqual({ games: 2, winsA: 1, winsB: 1, winsByOthers: 0 });
   });
 });
 
@@ -70,9 +70,9 @@ describe('opponents', () => {
 describe('mergePlayers', () => {
   it('combines the stats of a misspelt name with the real one', () => {
     const h = hist(match(['Luca', 'Sara'], 0), match(['Lucca', 'Sara'], 0), match(['Sara', 'Lucca'], 0));
-    expect(headToHead(h, 'luca', 'sara')).toEqual({ games: 1, winsA: 1, winsB: 0, other: 0 });
+    expect(headToHead(h, 'luca', 'sara')).toEqual({ games: 1, winsA: 1, winsB: 0, winsByOthers: 0 });
     const merged = mergePlayers(h, 'lucca', 'Luca');
-    expect(headToHead(merged, 'luca', 'sara')).toEqual({ games: 3, winsA: 2, winsB: 1, other: 0 });
+    expect(headToHead(merged, 'luca', 'sara')).toEqual({ games: 3, winsA: 2, winsB: 1, winsByOthers: 0 });
     expect(headToHead(merged, 'lucca', 'sara').games).toBe(0);
     expect(h.matches[1].sides[0].name).toBe('Lucca');
   });

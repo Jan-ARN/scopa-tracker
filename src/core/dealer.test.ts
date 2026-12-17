@@ -13,7 +13,6 @@ describe('dealer rotation', () => {
   });
 
   it('finds the dealer of any round from the first dealer', () => {
-    // first dealer 2 of 4 sides: rounds 0..5 are dealt by 2, 3, 0, 1, 2, 3
     expect([0, 1, 2, 3, 4, 5].map(i => dealerForRound(2, i, 4))).toEqual([2, 3, 0, 1, 2, 3]);
   });
 });

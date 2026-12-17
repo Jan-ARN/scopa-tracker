@@ -19,7 +19,6 @@ export type AnalyticsEvent =
   | { type: 'feature_used'; feature: Feature };
 
 const appId = (): string => import.meta.env.VITE_TELEMETRYDECK_APP_ID ?? '';
-/** Without an app ID at build time there is no analytics at all, and nobody is asked. */
 export const isAnalyticsAvailable = (): boolean => appId() !== '';
 
 // per app launch, never stored; made on first send, since randomUUID throws outside secure contexts (http on a LAN IP)
@@ -40,7 +39,6 @@ export function consent(): Consent {
   try { const v = localStorage.getItem(CONSENT_KEY); return v === 'yes' || v === 'no' ? v : null; } catch { return null; }
 }
 
-/** Yes creates the random user ID; no deletes it. */
 export function setConsent(yes: boolean): void {
   try {
     if (!yes) { localStorage.setItem(CONSENT_KEY, 'no'); localStorage.removeItem(ID_KEY); return; }

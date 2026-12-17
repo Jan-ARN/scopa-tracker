@@ -1,8 +1,6 @@
-// Generates the iOS launch wordmark (light + dark, @1x/2x/3x) and the 1024 app icon. Rerunnable; overwrites outputs.
 import fs from 'node:fs'; import { readPng, writePng } from './png.mjs';
 const repo = new URL('..', import.meta.url).pathname.replace(/\/$/, ''), xc = `${repo}/ios/App/App/Assets.xcassets`;
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-// the same font installWordmark in src/sprites.ts draws
 const F = JSON.parse(fs.readFileSync(new URL('../src/wordmark-font.json', import.meta.url), 'utf8'));
 const themes = { light: { ink: '#1A1E1B', s: ['#A8781A', '#B0281F', '#2B4F8C', '#2F6E33', '#A8781A'] }, dark: { ink: '#EEF0EC', s: ['#E2B656', '#EC6F63', '#86A8E6', '#7FC37B', '#E2B656'] } };
 const GW = 35, GH = 8, PT = 6;

@@ -6,7 +6,6 @@ import type { Strings } from './i18n';
 import { hand, spr } from './sprites';
 import { confirmBox, roundsTable, sideColor, sw } from './ui';
 
-/** The player picked in head-to-head, and what the panel under it shows. */
 export interface PlayerPanel { key: string; mode: 'stats' | 'merge' | 'delete' }
 
 const col = (m: FinishedMatch, i: number) => sideColor(m.sides[i].color);
@@ -18,10 +17,8 @@ function matchDate(lang: Lang, at: number): string {
 }
 const matchTime = (lang: Lang, at: number) => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(new Date(at));
 
-/** Everyone in history, most recently played first, each under their latest spelling. */
 export const players = (h: History) => recentNames(h, Infinity).map(name => ({ key: playerKey(name), name }));
 
-/** Position of a match within its series, counted by finish time. */
 const seriesGameNo = (h: History, m: FinishedMatch) =>
   h.matches.filter(x => x.seriesId === m.seriesId && x.finishedAt <= m.finishedAt).length;
 
@@ -54,7 +51,7 @@ function playerPanel(L: Strings, h: History, panel: PlayerPanel, all: { key: str
     const r = headToHead(h, me.key, o.key);
     return `<li class="h2h-row"><span class="h2h-a ${r.winsA > r.winsB ? 'ahead' : ''}">${esc(me.name)}</span>
       <b>${r.winsA} : ${r.winsB}</b><span class="h2h-b ${r.winsB > r.winsA ? 'ahead' : ''}">${esc(o.name)}</span>
-      <small>${L.gamesN(r.games)}${r.other ? ` · ${L.othersWon(r.other)}` : ''}</small></li>`;
+      <small>${L.gamesN(r.games)}${r.winsByOthers ? ` · ${L.othersWon(r.winsByOthers)}` : ''}</small></li>`;
   }).join('');
   return `<div class="h2h-card">
     ${opps.length ? `<ul class="h2h-list">${rows}</ul>` : `<p class="hint">${L.noOpponents}</p>`}
@@ -83,7 +80,6 @@ export function historyView(L: Strings, lang: Lang, h: History, panel: PlayerPan
       : `<button class="btn ghost danger" data-act="hist-del-all">${L.delAll}</button>`}`;
 }
 
-/** The sheet for one finished match: who won, the rules, every round, and delete. */
 export function matchSheet(L: Strings, lang: Lang, m: FinishedMatch, confirmDelete: boolean): string {
   const tot = totals(m.rounds, m.sides.length);
   const rules = [L.playTo(m.rules.target), ...(m.rules.reBello ? ['Re bello'] : []), ...(m.rules.napola ? ['Napola'] : [])].join(' · ');

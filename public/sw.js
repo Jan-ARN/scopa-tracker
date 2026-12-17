@@ -1,4 +1,3 @@
-// Offline cache: the page network-first, everything else same-origin cache-first.
 // Vite's file names change with every build, so install reads them from the build manifest:
 // on a first visit the page loads its JS, CSS and font before this worker controls it,
 // and cache-on-first-use alone would leave them out of the cache.

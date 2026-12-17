@@ -4,7 +4,6 @@ export type Lang = 'de' | 'en';
 export type Suit = 'denari' | 'coppe' | 'spade' | 'bastoni';
 /** A card rank as used in the primiera table: 7, 6, Asso, 5, 4, 3, 2, Re, Cavallo, Fante. */
 export type Rank = '7' | '6' | 'A' | '5' | '4' | '3' | '2' | 'R' | 'C' | 'F';
-/** Index into `MatchState.sides`. */
 export type SideIndex = number;
 /** Who took a category that can be tied; null while not yet picked. */
 export type CategoryWinner = SideIndex | 'tie' | null;

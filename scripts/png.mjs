@@ -16,7 +16,7 @@ export function readPng(file) {
 const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 const crc = buf => { let c = 0xffffffff; for (const x of buf) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const chunk = (type, data) => { const l = Buffer.alloc(4); l.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
-// px: RGBA; alpha=false writes RGB (colour type 2) so the file has no alpha channel at all
+// px is RGBA; alpha=false writes RGB, since the App Store rejects an app icon with an alpha channel
 export function writePng(file, w, h, px, alpha = true) {
   const bpp = alpha ? 4 : 3, raw = Buffer.alloc(h * (w * bpp + 1));
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < bpp; k++) raw[y * (w * bpp + 1) + 1 + x * bpp + k] = px[(y * w + x) * 4 + k];

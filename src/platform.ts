@@ -2,8 +2,6 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 
-/* The only module that knows whether it runs in the iOS app or a browser. */
-
 export const isApp = Capacitor.isNativePlatform();
 // History, head-to-head and Rematch series: app-only until App Store approval, then switched on for the web here.
 export const historyEnabled = isApp;
@@ -64,7 +62,6 @@ const appStore: Store = {
   async read(name) { return (await readFile(`${name}.json`)) ?? readFile(`${name}.tmp`); },
   write(name, text) {
     const path = `${name}.json`, tmp = `${name}.tmp`;
-    // write a temp file and rename it over the target, so a crash mid-write leaves the old file whole
     const next = (pending[name] ?? Promise.resolve()).catch(() => {}).then(async () => {
       await Filesystem.writeFile({ path: tmp, data: text, directory: DIR, encoding: Encoding.UTF8 });
       await Filesystem.rename({ from: tmp, to: path, directory: DIR, toDirectory: DIR });

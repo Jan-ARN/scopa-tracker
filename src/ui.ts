@@ -3,15 +3,11 @@ import type { Round } from './core/types';
 import { esc } from './escape';
 import type { Strings } from './i18n';
 
-/* Markup and helpers shared by the game view and history. */
-
 export const COLORS = 8;
-/** The CSS colour for a side's colour number. */
 export const sideColor = (color: number) => `var(--s${color % COLORS + 1})`;
 export const sw = (c: string) => `<span class="swatch" style="--c:${c}"></span>`;
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Points per round and the totals. Editable rows open the round on tap and end in a › column. */
 export function roundsTable(totalLabel: string, sides: { name: string; color: string }[], rounds: Round[], editable: boolean): string {
   const n = sides.length, endCell = editable ? '<td></td>' : '';
   const rows = rounds.map((r, ri) => `<tr${editable ? ` data-act="edit-round" data-i="${ri}" tabindex="0"` : ''}><td>${ri + 1}</td>${scoreRound(r, n).map(v => `<td class="${v ? '' : 'zero'}">${v ? '+' + v : '0'}</td>`).join('')}${editable ? '<td class="edit">›</td>' : ''}</tr>`).join('');

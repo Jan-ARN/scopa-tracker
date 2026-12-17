@@ -71,7 +71,6 @@ describe('isValidTarget', () => {
 
 describe('primiera', () => {
   it('values each card by the primiera table', () => {
-    // 7=21, 6=18, Asso=16, 5=15, 4=14, 3=13, 2=12, Re/Cavallo/Fante=10
     const { prim } = primiera([['7', '6', 'A', '5'], ['4', '3', '2', 'R'], ['C', 'F', 'R', 'C']]);
     expect(prim.map(p => p.sum)).toEqual([21 + 18 + 16 + 15, 14 + 13 + 12 + 10, 40]);
   });
@@ -105,8 +104,6 @@ describe('primiera', () => {
 });
 
 describe('maxScopa', () => {
-  // 36 cards are played per round, dealt 3 at a time; a scopa needs its own card, so per player
-  // that is 3 × the number of hands they get: ceil(36 / 3n) hands.
   it('limits a solo player by the cards they play', () => {
     expect(maxScopa(2)).toBe(18);
     expect(maxScopa(3)).toBe(12);
