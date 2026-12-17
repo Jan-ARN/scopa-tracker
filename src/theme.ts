@@ -4,7 +4,7 @@ import type { Strings } from './i18n';
    public/theme-boot.js applies the saved one before first paint and must keep using the same key and names. */
 const THEME_KEY = 'scopa-theme';
 const THEMES = ['auto', 'light', 'dark', 'pink'] as const;
-type Theme = (typeof THEMES)[number];
+export type Theme = (typeof THEMES)[number];
 const THEME_BG: Partial<Record<Theme, string>> = { light: '#E7E9E4', dark: '#121513', pink: '#F9E8EE' };
 
 let theme: Theme = (() => { try { const m = localStorage.getItem(THEME_KEY); return THEMES.find(x => x === m) ?? 'auto'; } catch { return 'auto'; } })();
@@ -25,6 +25,7 @@ export function renderTheme(L: Strings) {
   document.getElementById('theme-menu')!.innerHTML = THEMES.map(m => `<button class="theme-opt ${theme === m ? 'on' : ''}" role="menuitemradio" aria-checked="${theme === m}" data-act="theme" data-v="${m}"><span class="tsw" data-t="${m}"></span>${L.themes[m]}<span class="tick"></span></button>`).join('');
 }
 
+export const currentTheme = (): Theme => theme;
 export const isThemeMenuOpen = () => menuOpen;
 
 export function setThemeMenu(open: boolean) {

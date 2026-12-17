@@ -3,8 +3,9 @@ import type { Lang } from './core/types';
 import { T } from './i18n';
 import { endmark, hand, spr } from './sprites';
 
-export const RULES: Record<Lang, () => string> = {
-de: () => `
+/** The rules page per language; `footer` goes after the last section, before the end mark. */
+export const RULES: Record<Lang, (footer: string) => string> = {
+de: footer => `
 <div class="rules">
   <section>
     <div class="hero"><div><span class="eyebrow">Regole della Scopa</span>
@@ -72,9 +73,9 @@ de: () => `
     <h3>Sieg</h3>
     <p>Gespielt wird meist bis <b>11</b> (auch 16 oder 21). Erreichen mehrere das Ziel in derselben Runde, gewinnt der höhere Stand. Bei Gleichstand an der Spitze wird eine weitere Runde gespielt.</p>
   </section>
-${endmark()}
+${footer}${endmark()}
 </div>`,
-en: () => `
+en: footer => `
 <div class="rules">
   <section>
     <div class="hero"><div><span class="eyebrow">Regole della Scopa</span>
@@ -142,6 +143,6 @@ en: () => `
     <h3>Winning</h3>
     <p>Games usually go to <b>11</b> (sometimes 16 or 21). If several sides pass the target in the same round, the higher score wins. If the leaders are tied, play another round.</p>
   </section>
-${endmark()}
+${footer}${endmark()}
 </div>`
 };

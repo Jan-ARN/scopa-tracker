@@ -2,16 +2,17 @@ import './style.css';
 import { dealerForRound, nextDealer } from './core/dealer';
 import { deleteAll, deleteMatch, deletePlayer, emptyHistory, mergePlayers, parseHistory, playerKey, recentNames } from './core/history';
 import { CATS, PRIM, PRIM_PTS, SUITS, gameResult, isValidTarget, leadOf, maxScopa, primiera, sanity, scoreRound, totals, type Warning } from './core/scoring';
+import { appOpened, consent, featureUsed, isAnalyticsAvailable, matchFinished, matchStarted, setConsent, track } from './analytics';
 import { seriesStatus } from './core/series';
 import type { Category, CategoryWinner, History, MatchState, PrimieraCell, PrimieraTable, Round, Side, SideIndex } from './core/types';
 import { esc } from './escape';
 import { historyView, matchSheet, players, type PlayerPanel } from './historyView';
 import { T, warningText } from './i18n';
 import { type LinkedMatch, startRematch, syncFinishedMatch } from './matchRecord';
-import { haptic, historyEnabled, keepAwake, store } from './platform';
+import { haptic, historyEnabled, isApp, keepAwake, store } from './platform';
 import { RULES } from './rules';
 import { endmark, hand, installSprites, spr, type SpriteId } from './sprites';
-import { applyTheme, isThemeMenuOpen, renderTheme, setTheme, setThemeMenu } from './theme';
+import { applyTheme, currentTheme, isThemeMenuOpen, renderTheme, setTheme, setThemeMenu } from './theme';
 
 const SHORT = matchMedia('(max-height: 900px)'); // same breakpoint as the tight-spacing CSS
 const COLORS = 8;
@@ -38,8 +39,9 @@ interface Ui {
   tab: (typeof TABS)[number];
   setup: Setup | null;
   draft: Round | null;
-  /** Id of the finished match shown in the sheet; the sheet shows either this or the round draft. */
+  /** Id of the finished match shown in the sheet; the sheet shows this, the round draft, or the consent question. */
   detail: string | null;
+  askingConsent: boolean;
   editIndex: number | null;
   confirmDel: boolean;
   panel: PlayerPanel | null;
@@ -98,7 +100,7 @@ const newId = () => crypto.randomUUID();
 // after every change to the rounds: a won match is in history, an un-won one is not
 function syncHistory() { if (historyEnabled) setHistory(syncFinishedMatch(H, S, Date.now(), newId)); }
 
-const ui: Ui = { tab: 'game', setup: S.sides.length ? null : blankSetup(), draft: null, detail: null, editIndex: null, confirmDel: false, panel: null, confirmAll: false, calc: null, calcCell: null,
+const ui: Ui = { tab: 'game', setup: S.sides.length ? null : blankSetup(), draft: null, detail: null, askingConsent: false, editIndex: null, confirmDel: false, panel: null, confirmAll: false, calc: null, calcCell: null,
   popIdx: -1, picked: null, viewKey: '', shownTot: null, undo: null, dismissed: [],
   sheetWarns: [], sheetEnter: false, lastPts: null, lastDone: null, bumpPrev: null, stepIdx: -1, grow: null, parked: null };
 const t = () => T[S.lang] || T.de;
@@ -409,6 +411,24 @@ function sheetView() {
   </div>`;
 }
 
+// In the app a target=_blank link opens Safari; the page lives on the website, not in the bundle's origin.
+const PRIVACY_URL = isApp ? 'https://jan-arn.github.io/scopa-tracker/privacy.html' : 'privacy.html';
+function privacyBlock() {
+  const L = t(), on = consent() === 'yes';
+  const toggle = isAnalyticsAvailable() ? `<button class="chip opt ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="analytics-toggle"><span class="check"></span><span><b>${L.usageData}</b><small>${L.usageDataSub}</small></span></button>` : '';
+  return `<section><h3>${L.privacy}</h3>${toggle}<p><a class="link" href="${PRIVACY_URL}#${S.lang}" target="_blank" rel="noopener">${L.privacyLink}</a></p></section>`;
+}
+function consentSheet() {
+  const L = t();
+  return `
+  <div class="sheet-top" id="sheet-top"><div class="grabber" aria-hidden="true"></div>
+  <div class="sheet-head"><h2>${L.consentTitle}</h2></div></div>
+  <div class="sheet-body solo" id="sheet-body">
+    ${L.consentLines.map(line => `<p class="hint">${line}</p>`).join('')}
+    <div class="sheet-btns"><button class="btn" data-act="consent" data-v="no">${L.consentNo}</button><button class="btn primary" data-act="consent" data-v="yes">${L.consentYes}</button></div>
+  </div>`;
+}
+
 /* ---------- render ---------- */
 function render() {
   const L = t();
@@ -430,7 +450,7 @@ function render() {
   const dir = tabOf(key) > tabOf(ui.viewKey) ? ' from-r' : tabOf(key) < tabOf(ui.viewKey) ? ' from-l' : '';
   const same = key === ui.viewKey, oldBox = same ? document.getElementById('live-warns') : null;
   view.className = 'stack' + (same ? '' : ' enter' + dir);
-  view.innerHTML = ui.tab === 'rules' ? RULES[S.lang]() : ui.tab === 'history' ? historyView(L, S.lang, H, ui.panel, ui.confirmAll) : ui.setup ? setupView() : gameView();
+  view.innerHTML = ui.tab === 'rules' ? RULES[S.lang](privacyBlock()) : ui.tab === 'history' ? historyView(L, S.lang, H, ui.panel, ui.confirmAll) : ui.setup ? setupView() : gameView();
   syncWarns(adoptBox('live-warns', oldBox), liveWarns(), same);
   if (!same) { clearTimeout(ui.enterT); ui.enterT = window.setTimeout(() => { if (ui.viewKey === key) view.className = 'stack'; }, 900); }
   if (ui.grow) { expand(document.querySelector<HTMLElement>(ui.grow)); ui.grow = null; }
@@ -467,6 +487,7 @@ function animateScores(gain = true) {
 
 function renderSheet() {
   const panel = document.getElementById('sheet-panel')!;
+  if (ui.askingConsent) { panel.innerHTML = consentSheet(); return; }
   if (ui.detail) {
     const m = H.matches.find(x => x.id === ui.detail);
     if (m) panel.innerHTML = matchSheet(t(), S.lang, m, ui.confirmDel);
@@ -504,6 +525,15 @@ function openMatchSheet(id: string) {
   ui.detail = id; ui.draft = null; ui.confirmDel = false;
   showSheet();
 }
+// Asked once after the first win, once the round's undo toast is gone, so the sheet neither covers the win nor the undo.
+function askConsentLater() {
+  if (!isAnalyticsAvailable() || consent() !== null) return;
+  setTimeout(() => {
+    if (ui.draft || ui.detail || ui.askingConsent || consent() !== null) return;
+    ui.askingConsent = true;
+    showSheet();
+  }, 5200);
+}
 function showSheet() {
   const sheet = document.getElementById('sheet')!;
   renderSheet();
@@ -516,11 +546,13 @@ function closeSheet(saved?: boolean) {
   const sheet = document.getElementById('sheet')!;
   // a new round closed without saving stays parked, so a stray tap on the backdrop loses nothing
   if (!saved && ui.editIndex == null && ui.draft && CATS.some(k => ui.draft![k] != null)) ui.parked = ui.draft;
+  // closing the question without answering counts as no, so it is never asked twice
+  if (ui.askingConsent) { ui.askingConsent = false; void setConsent(false); }
   ui.draft = null; ui.detail = null;
   const panel = document.getElementById('sheet-panel')!; panel.style.transform = ''; panel.classList.remove('dragging');
   sheet.classList.remove('open');
   document.body.style.overflow = '';
-  setTimeout(() => { if (!ui.draft && !ui.detail) sheet.hidden = true; }, 380);
+  setTimeout(() => { if (!ui.draft && !ui.detail && !ui.askingConsent) sheet.hidden = true; }, 380);
 }
 
 let toastTimer: number | undefined;
@@ -572,10 +604,10 @@ document.addEventListener('click', e => {
   const act = el.dataset.act, v = el.dataset.v!, i = +el.dataset.i!;
   const d = ui.draft!, L = t();
   switch (act) {
-    case 'lang': S.lang = v as MatchState['lang']; persist(); render(); if (ui.draft || ui.detail) renderSheet(); return;
+    case 'lang': S.lang = v as MatchState['lang']; persist(); render(); if (ui.draft || ui.detail || ui.askingConsent) renderSheet(); return;
     case 'theme-menu': setThemeMenu(!isThemeMenuOpen()); return;
     case 'theme': setTheme(v, L); return;
-    case 'tab': if (ui.tab === v) return; ui.tab = v as Ui['tab']; render(); window.scrollTo(0, 0); return;
+    case 'tab': if (ui.tab === v) return; ui.tab = v as Ui['tab']; if (v !== 'game') track(featureUsed(v as 'rules' | 'history')); render(); window.scrollTo(0, 0); return;
     case 'scopa': S.live[i] = (S.live[i] || 0) + 1; ui.popIdx = i; persist(); haptic('tap'); patchLive(i); scopaFx(i); return;
     case 'unscopa': S.live[i] = Math.max(0, (S.live[i] || 0) - 1); persist(); haptic('tap'); patchLive(i); return;
     case 'new-game': {
@@ -587,6 +619,7 @@ document.addEventListener('click', e => {
       // without history (the web for now) Rematch is the plain restart it always was, plus the next dealer
       if (historyEnabled) { const next = startRematch(H, S, Date.now(), newId); setHistory(next.history); S = next.state; }
       else S = { ...S, rounds: [], live: S.sides.map(() => 0), dealer: nextDealer(S.dealer ?? 0, S.sides.length), startedAt: Date.now() };
+      track(matchStarted(S));
       dropUndo(); ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); window.scrollTo(0, 0); return;
     }
     case 'dealer': {
@@ -644,9 +677,12 @@ document.addEventListener('click', e => {
         document.getElementById('setup-target-custom')?.focus();
         return;
       }
+      const old = S, abandoned = old.sides.length > 0 && (old.rounds.length > 0 || old.live.some(Boolean)) && winnerOf(matchTotals()) == null;
       S = { lang: S.lang, target, teams: !!setup.teams, reBello: setup.reBello, napola: setup.napola, dealer: Math.min(setup.dealer, setup.sides.length - 1),
         sides: setup.sides.map((s, k) => ({ name: s.name.trim() || L.namePh(k + 1, setup.teams), color: s.color })), rounds: [], live: setup.sides.map(() => 0),
         seriesId: null, startedAt: Date.now() };
+      if (abandoned) track(matchFinished(old, 'abandoned', Date.now()));
+      track(matchStarted(S));
       dropUndo(); ui.setup = null; ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); window.scrollTo(0, 0); return;
     }
     case 'open-round': openSheet(ui.parked ? { ...ui.parked, scope: S.live.slice() } : blankRound(S.sides.length, S.live), null); return;
@@ -675,6 +711,7 @@ document.addEventListener('click', e => {
     }
     case 'calc':
       if (ui.calc) { collapse(document.querySelector<HTMLElement>('.prim'), () => { if (!ui.draft) return; ui.calc = null; ui.calcCell = null; renderSheet(); }); return; }
+      track(featureUsed('primiera_calculator'));
       ui.calc = S.sides.map(() => ['', '', '', '']); ui.calcCell = [0, 0]; ui.grow = '.prim'; renderSheet(); return;
     case 'pcell': {
       const si = +el.dataset.s!, cur = ui.calcCell;
@@ -703,7 +740,7 @@ document.addEventListener('click', e => {
       ui.undo = { kind: 'match', state: before }; toast(L.saved(no), true);
       const isWon = !wasOver && winnerOf(matchTotals()) != null;
       haptic(isWon ? 'win' : 'save');
-      if (isWon) { window.scrollTo({ top: 0, behavior: 'smooth' }); confetti(); }
+      if (isWon) { window.scrollTo({ top: 0, behavior: 'smooth' }); confetti(); track(matchFinished(S, 'won', Date.now())); askConsentLater(); }
       return;
     }
     case 'toast-undo': {
@@ -731,7 +768,9 @@ document.addEventListener('click', e => {
     case 'hist-del-all': ui.confirmAll = true; render(); return;
     case 'hist-del-all-no': ui.confirmAll = false; render(); return;
     case 'hist-del-all-yes': { const before = H; setHistory(deleteAll()); ui.confirmAll = false; ui.panel = null; render(); toastHistoryUndo(L.allDeleted, before); return; }
-    case 'h2h-pick': ui.panel = ui.panel?.key === v ? null : { key: v, mode: 'stats' }; render(); return;
+    case 'h2h-pick': ui.panel = ui.panel?.key === v ? null : { key: v, mode: 'stats' }; if (ui.panel) track(featureUsed('head_to_head')); render(); return;
+    case 'consent': ui.askingConsent = false; closeSheet(true); void setConsent(v === 'yes'); return;
+    case 'analytics-toggle': setConsent(consent() !== 'yes').then(render); return;
     case 'h2h-merge': ui.panel = { key: ui.panel!.key, mode: 'merge' }; render(); return;
     case 'h2h-del': ui.panel = { key: ui.panel!.key, mode: 'delete' }; render(); return;
     case 'h2h-back': ui.panel = { key: ui.panel!.key, mode: 'stats' }; render(); return;
@@ -771,7 +810,7 @@ document.addEventListener('keydown', e => {
   const target = e.target as HTMLElement;
   if ((e.key === 'Enter' || e.key === ' ') && target.matches('tr[data-act]')) { e.preventDefault(); target.click(); }
   if (e.key === 'Escape' && isThemeMenuOpen()) setThemeMenu(false);
-  if (e.key === 'Escape' && (ui.draft || ui.detail)) closeSheet();
+  if (e.key === 'Escape' && (ui.draft || ui.detail || ui.askingConsent)) closeSheet();
   if (e.key === 'Enter' && target.dataset.in === 'setup-name') {
     e.preventDefault();
     const next = document.getElementById(`setup-name-${+target.dataset.i! + 1}`);
@@ -799,6 +838,7 @@ if (historyEnabled) { document.getElementById('tab-history')!.hidden = false; do
 const bootWaits: Promise<unknown>[] = [new Promise(r => setTimeout(r, 400))];
 if (document.fonts) bootWaits.unshift(document.fonts.load('700 16px "Instrument Sans Variable"'));
 Promise.race(bootWaits).finally(() => { render(); document.documentElement.classList.remove('boot'); });
+track(appOpened(S.lang, currentTheme(), isApp));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // Reload once when a new version takes over, and look for one whenever the app comes back to the foreground.

@@ -22,7 +22,9 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
   // Network first for the page, revalidating past the HTTP cache, so updates show up; cache only when offline.
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./', copy)); return r; }).catch(() => caches.match('./')));
+    // Only the app page is kept as the offline shell; other pages (privacy.html) must not replace it.
+    const isShell = /\/(index\.html)?$/.test(url.pathname);
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => { if (isShell) { const copy = r.clone(); caches.open(CACHE).then(c => c.put('./', copy)); } return r; }).catch(() => caches.match('./')));
     return;
   }
   e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(r => {

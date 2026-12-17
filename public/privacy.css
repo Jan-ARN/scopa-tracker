@@ -1,0 +1,24 @@
+/* The app's colours; the bundled font has a hashed file name, so this page uses the system font. */
+:root {
+  color-scheme: light dark;
+  --bg: #E7E9E4; --card: #FFFFFF; --line: #D3D7CF; --ink: #1A1E1B; --ink-2: #545B56; --accent: #1E4B39;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121513; --card: #1C211E; --line: #313834; --ink: #EEF0EC; --ink-2: #B4BBB6; --accent: #6CC197; }
+}
+html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0 auto; max-width: 680px; color: var(--ink); font: 400 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+}
+nav { display: flex; gap: 8px; margin-bottom: 8px; }
+nav a { padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-weight: 700; text-decoration: none; }
+a { color: var(--accent); }
+article { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 20px 16px; margin-top: 16px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 18px 0 4px; }
+h2 { font-size: 18px; margin: 22px 0 6px; }
+p, li { color: var(--ink-2); }
+p { margin: 6px 0; }
+ul { padding-left: 20px; margin: 6px 0; }
+code { font-size: 14px; }
+.date { font-size: 14px; }

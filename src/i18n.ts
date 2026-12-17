@@ -54,6 +54,11 @@ const de = {
   delAll: 'Gesamten Verlauf löschen', delAllSure: 'Alle Partien wirklich löschen?', allDeleted: 'Verlauf gelöscht',
   emptyTitle: 'Noch keine Partien', emptyText: 'Jede fertige Partie landet hier, mit Direktvergleich und Serien.',
   seriesBadge: 'Serie', winsShort: (n: string) => `${n} gewinnt`,
+  privacy: 'Datenschutz', privacyLink: 'Datenschutzerklärung',
+  usageData: 'Anonyme Nutzungsdaten', usageDataSub: 'Zählt Partien und genutzte Funktionen. Nie Namen.',
+  consentTitle: 'Anonyme Nutzungsdaten teilen?',
+  consentLines: ['Nur anonyme Zählungen, etwa wie viele Partien gespielt werden. Nie Namen.', 'Du kannst das jederzeit unter Regeln ändern.'],
+  consentYes: 'Ja, gern', consentNo: 'Nein, danke',
 };
 
 export type Strings = typeof de & { card: Record<Rank, string>; cardIt: Partial<Record<Rank, string>>; suit: Record<Suit, string> };
@@ -108,6 +113,11 @@ const en: Strings = {
   delAll: 'Delete all history', delAllSure: 'Delete every match?', allDeleted: 'History deleted',
   emptyTitle: 'No matches yet', emptyText: 'Every finished match lands here, with head-to-head records and series.',
   seriesBadge: 'Series', winsShort: n => `${n} wins`,
+  privacy: 'Privacy', privacyLink: 'Privacy policy',
+  usageData: 'Anonymous usage data', usageDataSub: 'Counts matches and features used. Never names.',
+  consentTitle: 'Share anonymous usage data?',
+  consentLines: ['Only anonymous counts, like how many matches are played. Never names.', 'You can change this anytime under Rules.'],
+  consentYes: 'Yes', consentNo: 'No thanks',
 };
 
 export const T: Record<Lang, Strings> = { de, en };

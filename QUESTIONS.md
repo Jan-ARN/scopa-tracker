@@ -32,3 +32,9 @@
 - Re bello and Napola don't count toward the round sheet's "all scored" progress bar.
 - Known edge case: deleting a match from History while its win screen is open, then editing a round, brings it back. Accepted as rare.
 - A crash between saving the match and saving history can lose that one entry. Re-adding on load would resurrect deleted matches, so it isn't done.
+
+## Analytics details
+- Closing the consent sheet without answering counts as "no", so the question is asked only once. The sheet shows 5 s after the first win, so the undo toast doesn't cover it.
+- Sent with TelemetryDeck's ingest API v2. The docs now recommend v3, which needs a namespace and `receivedAt`; switching only touches `track()`.
+- The TelemetryDeck app ID is committed in `.env.production`. It isn't secret, because it ships inside the app anyway. The App Store ID comes from a repo variable on launch day.
+- Not yet verified: whether WKWebView sends to TelemetryDeck (CORS with keepalive), and whether the privacy link opens Safari from the app. Check both on the first TestFlight build.
