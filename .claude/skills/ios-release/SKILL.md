@@ -32,7 +32,13 @@ npx cap sync ios             # copies dist/ into the app
 git status                   # release from a clean, committed tree
 ```
 
-Set the marketing version in `ios/App/App.xcodeproj` (`MARKETING_VERSION`, e.g. 1.0.0) when it changes. Build numbers are managed on upload (`manageAppVersionAndBuildNumber` in `ios/ExportOptions.plist`).
+Set the marketing version in `ios/App/App.xcodeproj` (`MARKETING_VERSION`, e.g. 1.0.0) when it changes.
+
+Raise the build number (`CURRENT_PROJECT_VERSION`) by one before every upload and commit it. Xcode's automatic numbering (`manageAppVersionAndBuildNumber`) only works when it can authenticate with App Store Connect, and with Jan's Xcode account it can't ("No provider associated with App Store Connect user"). An upload with a number that was already used fails with "Redundant Binary Upload". Build 1 of 1.0 was uploaded on 2026-12-17.
+
+```
+sed -i '' 's/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = <next>;/' ios/App/App.xcodeproj/project.pbxproj
+```
 
 ## 2. Archive
 
@@ -54,7 +60,8 @@ actual=$(plutil -extract ApplicationProperties.Team raw build/Scopa.xcarchive/In
 
 ## 3. Upload to TestFlight (ask first)
 
-With the Xcode account:
+With the Xcode account. Never pipe the upload's output into `head` or anything else that can close early: that kills it midway. Write the log to `build/upload.log` and grep the file afterwards.
+
 
 ```
 xcodebuild -exportArchive -archivePath build/Scopa.xcarchive \
