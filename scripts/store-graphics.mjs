@@ -255,14 +255,14 @@ for (const lang of LANGS) {
 const HEADER_SAFE = { width: .28, aspect: 1.5, centreY: .475 };
 const outHeader = path.join(repo, 'store', 'header');
 /** Cards above the wordmark, sized to a box `box` CSS px wide; felt only well outside it. */
-function headerPage({ box, cx, cy, tagline = '' }) {
-  const cell = Math.floor(box * .62 / 36), zoom = (box * .4 / 97).toFixed(3), plain = box * .9;
+function headerPage({ box, cx, cy, tagline = '', hand = .4, tag = .06 }) {
+  const cell = Math.floor(box * .62 / 36), zoom = (box * hand / 97).toFixed(3), plain = box * .9;
   return `<div style="position:absolute; inset:0; background: var(--bg);
       mask-image: radial-gradient(${plain * 1.5}px ${plain}px at ${cx}px ${cy}px, #000 55%, transparent 100%)"></div>
     <div class="banner" style="position:absolute; width: max-content; left:${cx}px; top:${cy}px; transform: translate(-50%, -50%); gap: ${Math.round(box * .045)}px">
       <div style="zoom: ${zoom}">${look.hand}</div>
       <svg class="snap" width="${36 * cell}" height="${9 * cell}" viewBox="0 0 36 9" shape-rendering="crispEdges" style="color: var(--ink)">${look.wordmark}</svg>
-      ${tagline && `<p class="tag" style="font-size: ${Math.round(box * .06)}px; margin-top: ${Math.round(box * .01)}px">${tagline}</p>`}</div>`;
+      ${tagline && `<p class="tag" style="font-size: ${Math.round(box * tag)}px; margin-top: ${Math.round(box * .01)}px">${tagline}</p>`}</div>`;
 }
 const felted = async cssW => evalJs(`document.body.style.backgroundSize = '${176 * Math.max(2, Math.round(cssW / 960))}px ${176 * Math.max(2, Math.round(cssW / 960))}px, auto'`);
 for (const { w, h } of HEADERS) {
@@ -276,13 +276,13 @@ for (const { w, h } of HEADERS) {
     await shoot(file); made.push(file);
   }
 }
-// a square variant, in case a search-result slot asks for one; it has room for the tagline
-await viewport(1024, 1024, 2, false);
+// the Search Results slot is its own upload (3840×2560 is one of its sizes), so it shows the whole card and has room for the tagline
+await viewport(1920, 1280, 2, false);
 await navigate(`${ORIGIN}/compose.html`);
 for (const lang of LANGS) {
-  await compose({ theme: 'light', dsf: 2, html: headerPage({ box: 760, cx: 512, cy: 512, tagline: TAGLINE[lang] }) });
-  await felted(1024);
-  const file = path.join(outHeader, `${lang}-square-2048x2048.png`);
+  await compose({ theme: 'light', dsf: 2, html: headerPage({ box: 1840, cx: 960, cy: 640, tagline: TAGLINE[lang], hand: .3, tag: .04 }) });
+  await felted(1920);
+  const file = path.join(outHeader, `${lang}-search-3840x2560.png`);
   await shoot(file); made.push(file);
 }
 
