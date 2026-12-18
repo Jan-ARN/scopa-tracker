@@ -186,7 +186,7 @@ for (const lang of LANGS) {
 
   await openApp({ theme: 'dark', match: LIVE(lang), history: HISTORY, lang });
   await click('[data-act="scopa"][data-i="0"]');
-  await click('[data-act="theme-menu"]'); await settle();
+  await click('[data-act="settings"]'); await settle();
   await rawShot(lang, 'dark');
 }
 

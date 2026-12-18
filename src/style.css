@@ -84,24 +84,23 @@ button:disabled { cursor: default; }
 .lang button::before { content: ""; position: absolute; inset: -8px 0 -8px -4px; }
 .lang button + button::before { inset: -8px -4px -8px 0; }
 .top-r { display: flex; align-items: center; gap: 8px; }
-/* theme picker: a round swatch button that drops a small menu */
-.themer { position: relative; z-index: 8; }
-.theme-btn { position: relative; width: 34px; height: 34px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 0; display: grid; place-items: center; transition: transform .12s var(--ease); }
-.theme-btn:active { transform: scale(.92); }
-.theme-btn::before { content: ""; position: absolute; inset: -6px; } /* insets count from the padding box, inside the 1px border */
-.tsw { width: 18px; height: 18px; border-radius: 999px; flex: none; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .14); transition: transform .35s var(--spring); }
+.cog-btn { position: relative; width: 34px; height: 34px; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 0; display: grid; place-items: center; transition: transform .12s var(--ease); }
+.cog-btn:active { transform: scale(.92); }
+.cog-btn::before { content: ""; position: absolute; inset: -6px; } /* insets count from the padding box, inside the 1px border */
+.cog-btn .spr { display: block; }
+/* settings sheet */
+.set h3 { margin: 4px 2px 6px; font: 700 12.5px/1.2 var(--body); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); }
+.opts { padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.setting-opt { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; border: 0; background: none; padding: 9px 10px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--ink); text-align: left; }
+.setting-opt.on, .setting-opt:active { background: var(--surface-2); }
+.setting-opt .tick { margin-left: auto; width: 11px; height: 6px; border: solid var(--accent); border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); opacity: 0; }
+.setting-opt.on .tick { opacity: 1; }
+.tsw { width: 18px; height: 18px; border-radius: 999px; flex: none; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .14); }
 .tsw[data-t="auto"] { --a: #F4F5F2; --b: #1C211E; }
 .tsw[data-t="light"] { --a: #E7E9E4; --b: #1E4B39; }
 .tsw[data-t="dark"] { --a: #1C211E; --b: #6CC197; }
 .tsw[data-t="pink"] { --a: #FFFFFF; --b: #D6336C; }
-.themer.open .theme-btn .tsw { transform: rotate(180deg); }
-.theme-menu { position: absolute; top: calc(100% + 8px); right: 0; min-width: 164px; padding: 5px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 32px rgb(0 0 0 / .16), var(--shadow);
-  transform-origin: top right; transform: scale(.9) translateY(-4px); opacity: 0; visibility: hidden; transition: transform .2s var(--ease), opacity .15s, visibility 0s .2s; }
-.themer.open .theme-menu { transform: none; opacity: 1; visibility: visible; transition: transform .3s var(--spring), opacity .15s; }
-.theme-opt { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 9px 10px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--ink); text-align: left; }
-.theme-opt.on, .theme-opt:active { background: var(--surface-2); }
-.theme-opt .tick { margin-left: auto; width: 11px; height: 6px; border: solid var(--accent); border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); opacity: 0; }
-.theme-opt.on .tick { opacity: 1; }
+.legal { display: flex; justify-content: center; align-items: center; gap: 8px; }
 .pixrule { height: 4px; background: repeating-linear-gradient(90deg, var(--s1) 0 8px, transparent 8px 12px, var(--s2) 12px 20px, transparent 20px 24px, var(--s3) 24px 32px, transparent 32px 36px, var(--s4) 36px 44px, transparent 44px 48px); opacity: .85; }
 
 .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); }

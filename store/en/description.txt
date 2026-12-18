@@ -23,4 +23,4 @@ After the match
 
 Plus light, dark and pink themes, in English and German.
 
-No ads. No account. Your matches stay on your iPhone. The app works fully offline. It sends anonymous usage stats only if you say yes once, and never any names.
+No ads. No account. Your matches stay on your iPhone. The app works fully offline. It sends usage statistics without names (pseudonymous, random ID) only if you say yes once.

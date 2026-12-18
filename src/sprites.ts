@@ -175,6 +175,26 @@ export const SPRITES = (() => {
     '.....ooooo......',
   ]);
 
+  // eight teeth around a ring with an octagonal hole, symmetric on both axes and diagonals so it reads round at 16px
+  const cog = mask([
+    '......oooo......',
+    '......oooo......',
+    '..oo.oooooo.oo..',
+    '..oooooooooooo..',
+    '...oooooooooo...',
+    '..oooo....oooo..',
+    'ooooo......ooooo',
+    'ooooo......ooooo',
+    'ooooo......ooooo',
+    'ooooo......ooooo',
+    '..oooo....oooo..',
+    '...oooooooooo...',
+    '..oooooooooooo..',
+    '..oo.oooooo.oo..',
+    '......oooo......',
+    '......oooo......',
+  ]);
+
   const P: Record<string, Palette> = {
     coin: { o: '#7A4D0C', d: '#BB8118', b: '#E2AA30', h: '#F8D877', w: '#FFF7D6' },
     cup: { o: '#5E120E', d: '#8F1E17', b: '#C9372B', h: '#EE6F58', w: '#FFD9CC', g: '#E8B44A', G: '#A87414' },
@@ -189,7 +209,7 @@ export const SPRITES = (() => {
   return {
     denari: [coin, P.coin], coppe: [cup, P.cup], spade: [sword, P.sword], bastoni: [club, P.club],
     broom: [broom, P.broom], crown: [crown, P.crown], seven: [seven, P.seven], cards: [cards, P.cards],
-    tabGame: [tabGame, P.tab], tabRules: [tabRules, P.tab], tabHistory: [tabHistory, P.tab],
+    tabGame: [tabGame, P.tab], tabRules: [tabRules, P.tab], tabHistory: [tabHistory, P.tab], cog: [cog, P.tab],
   } satisfies Record<string, [Grid, Palette]>;
 })();
 

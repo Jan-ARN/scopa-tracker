@@ -12,7 +12,7 @@ import { type LinkedMatch, startRematch, syncFinishedMatch } from './matchRecord
 import { haptic, historyEnabled, isApp, keepAwake, store } from './platform';
 import { RULES } from './rules';
 import { endmark, hand, installSprites, spr, type SpriteId } from './sprites';
-import { applyTheme, currentTheme, isThemeMenuOpen, renderTheme, setTheme, setThemeMenu } from './theme';
+import { applyTheme, currentTheme, setTheme, THEMES } from './theme';
 import { COLORS, calm, confirmBox, roundsTable, sideColor, sw } from './ui';
 
 const SHORT = matchMedia('(max-height: 900px)'); // same breakpoint as the tight-spacing CSS
@@ -36,7 +36,7 @@ type Undo = { kind: 'match'; state: string } | { kind: 'history'; history: Histo
 
 /** editIndex is null for a round not saved yet. */
 type RoundSheet = { kind: 'round'; draft: Round; editIndex: number | null };
-type Sheet = RoundSheet | { kind: 'match'; matchId: string } | { kind: 'consent' };
+type Sheet = RoundSheet | { kind: 'match'; matchId: string } | { kind: 'consent' } | { kind: 'settings' };
 
 interface Ui {
   tab: (typeof TABS)[number];
@@ -397,12 +397,23 @@ function sheetView({ draft: d, editIndex }: RoundSheet) {
   </div>`;
 }
 
-// In the app a target=_blank link opens Safari; the page lives on the website, not in the bundle's origin.
-const PRIVACY_URL = isApp ? 'https://jan-arn.github.io/scopa-tracker/privacy.html' : 'privacy.html';
-function privacyBlock() {
-  const L = t(), on = consent() === 'yes';
-  const toggle = isAnalyticsAvailable() ? `<button class="chip opt ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="analytics-toggle"><span class="check"></span><span><b>${L.usageData}</b><small>${L.usageDataSub}</small></span></button>` : '';
-  return `<section><h3>${L.privacy}</h3>${toggle}<p><a class="link" href="${PRIVACY_URL}#${S.lang}" target="_blank" rel="noopener">${L.privacyLink}</a></p></section>`;
+// In the app a target=_blank link opens Safari; the pages live on the website, not in the bundle's origin.
+const SITE = isApp ? 'https://jan-arn.github.io/scopa-tracker/' : '';
+const pageLink = (page: string, label: string) => `<a class="link" href="${SITE}${page}#${S.lang}" target="_blank" rel="noopener">${label}</a>`;
+const pick = (act: string, v: string, on: boolean, label: string) =>
+  `<button class="setting-opt ${on ? 'on' : ''}" role="radio" aria-checked="${on}" data-act="${act}" data-v="${v}">${label}<span class="tick"></span></button>`;
+function settingsSheet() {
+  const L = t(), on = consent() === 'yes', theme = currentTheme();
+  const toggle = isAnalyticsAvailable() ? `<section class="set"><h3>${L.privacy}</h3><button class="chip opt ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="analytics-toggle"><span class="check"></span><span><b>${L.usageData}</b><small>${L.usageDataSub}</small></span></button></section>` : '';
+  return `
+  <div class="sheet-top" id="sheet-top"><div class="grabber" aria-hidden="true"></div>
+  <div class="sheet-head"><h2>${L.settings}</h2><button class="btn ghost" data-act="close-sheet">${L.close}</button></div></div>
+  <div class="sheet-body solo" id="sheet-body">
+    <section class="set"><h3>${L.theme}</h3><div class="opts" role="radiogroup" aria-label="${L.theme}">${THEMES.map(m => pick('theme', m, theme === m, `<span class="tsw" data-t="${m}"></span>${L.themes[m]}`)).join('')}</div></section>
+    <section class="set"><h3>${L.language}</h3><div class="opts" role="radiogroup" aria-label="${L.language}">${pick('lang', 'de', S.lang === 'de', 'Deutsch')}${pick('lang', 'en', S.lang === 'en', 'English')}</div></section>
+    ${toggle}
+    <p class="hint legal">${pageLink('privacy.html', L.privacy)} · ${pageLink('support.html', 'Support')}</p>
+  </div>`;
 }
 function consentSheet() {
   const L = t();
@@ -411,7 +422,8 @@ function consentSheet() {
   <div class="sheet-head"><h2>${L.consentTitle}</h2></div></div>
   <div class="sheet-body solo" id="sheet-body">
     ${L.consentLines.map(line => `<p class="hint">${line}</p>`).join('')}
-    <div class="sheet-btns"><button class="btn" data-act="consent" data-v="no">${L.consentNo}</button><button class="btn primary" data-act="consent" data-v="yes">${L.consentYes}</button></div>
+    <p class="hint">${pageLink('privacy.html', L.privacy)}</p>
+    <div class="sheet-btns"><button class="btn" data-act="consent" data-v="no">${L.consentNo}</button><button class="btn" data-act="consent" data-v="yes">${L.consentYes}</button></div>
   </div>`;
 }
 
@@ -427,7 +439,7 @@ function render() {
   document.getElementById('tab-game-l')!.textContent = L.game;
   document.getElementById('tab-history-l')!.textContent = L.historyTab;
   document.getElementById('tab-rules-l')!.textContent = L.rules;
-  renderTheme(L);
+  document.getElementById('settings-btn')!.setAttribute('aria-label', L.settings);
 
   const key = ui.tab === 'rules' ? 'rules-' + S.lang : ui.tab === 'history' ? 'history' : ui.setup ? 'setup' : 'game';
   const view = document.getElementById('view')!;
@@ -435,7 +447,7 @@ function render() {
   const dir = tabOf(key) > tabOf(ui.viewKey) ? ' from-r' : tabOf(key) < tabOf(ui.viewKey) ? ' from-l' : '';
   const same = key === ui.viewKey, oldBox = same ? document.getElementById('live-warns') : null;
   view.className = 'stack' + (same ? '' : ' enter' + dir);
-  view.innerHTML = ui.tab === 'rules' ? RULES[S.lang](privacyBlock()) : ui.tab === 'history' ? historyView(L, S.lang, H, ui.panel, ui.confirmAll) : ui.setup ? setupView() : gameView();
+  view.innerHTML = ui.tab === 'rules' ? RULES[S.lang]() : ui.tab === 'history' ? historyView(L, S.lang, H, ui.panel, ui.confirmAll) : ui.setup ? setupView() : gameView();
   syncWarns(adoptBox('live-warns', oldBox), liveWarns(), same);
   if (!same) { clearTimeout(ui.enterT); ui.enterT = window.setTimeout(() => { if (ui.viewKey === key) view.className = 'stack'; }, 900); }
   if (ui.grow) { expand(document.querySelector<HTMLElement>(ui.grow)); ui.grow = null; }
@@ -474,6 +486,7 @@ function renderSheet() {
   const panel = document.getElementById('sheet-panel')!, sheet = ui.sheet;
   if (!sheet) return;
   if (sheet.kind === 'consent') { panel.innerHTML = consentSheet(); return; }
+  if (sheet.kind === 'settings') { panel.innerHTML = settingsSheet(); return; }
   if (sheet.kind === 'match') {
     const m = H.matches.find(x => x.id === sheet.matchId);
     if (m) panel.innerHTML = matchSheet(t(), S.lang, m, ui.confirmDel);
@@ -580,8 +593,6 @@ function syncWakeLock() { keepAwake(ui.tab === 'game' && !ui.setup && S.sides.le
 document.addEventListener('visibilitychange', syncWakeLock);
 
 /* ---------- events ---------- */
-// tapping anywhere else closes the theme menu (pointerdown: iOS sends no click for taps on plain areas)
-document.addEventListener('pointerdown', e => { if (isThemeMenuOpen() && !(e.target as Element).closest('#themer')) setThemeMenu(false); });
 document.addEventListener('click', e => {
   const el = (e.target as Element).closest<HTMLElement>('[data-act]');
   if (!el) return;
@@ -589,8 +600,8 @@ document.addEventListener('click', e => {
   const round = ui.sheet?.kind === 'round' ? ui.sheet : null, d = round?.draft!, L = t();
   switch (act) {
     case 'lang': S.lang = v as MatchState['lang']; persist(); render(); if (ui.sheet) renderSheet(); return;
-    case 'theme-menu': setThemeMenu(!isThemeMenuOpen()); return;
-    case 'theme': setTheme(v, L); return;
+    case 'settings': ui.sheet = { kind: 'settings' }; showSheet(); return;
+    case 'theme': setTheme(v, renderSheet); return;
     case 'tab': if (ui.tab === v) return; ui.tab = v as Ui['tab']; if (v !== 'game') track(featureUsed(v as 'rules' | 'history')); render(); window.scrollTo(0, 0); return;
     case 'scopa': S.live[i] = (S.live[i] || 0) + 1; ui.popIdx = i; persist(); haptic('tap'); patchLive(i); scopaFx(i); return;
     case 'unscopa': S.live[i] = Math.max(0, (S.live[i] || 0) - 1); persist(); haptic('tap'); patchLive(i); return;
@@ -752,7 +763,7 @@ document.addEventListener('click', e => {
     case 'hist-del-all-yes': { const before = H; setHistory(emptyHistory()); ui.confirmAll = false; ui.panel = null; render(); toastHistoryUndo(L.allDeleted, before); return; }
     case 'h2h-pick': ui.panel = ui.panel?.key === v ? null : { key: v, mode: 'stats' }; if (ui.panel) track(featureUsed('head_to_head')); render(); return;
     case 'consent': ui.sheet = null; closeSheet(true); setConsent(v === 'yes'); return;
-    case 'analytics-toggle': setConsent(consent() !== 'yes'); render(); return;
+    case 'analytics-toggle': setConsent(consent() !== 'yes'); renderSheet(); return;
     case 'h2h-mode': ui.panel = { key: ui.panel!.key, mode: v as PlayerPanel['mode'] }; render(); return;
     case 'h2h-merge-into': {
       const into = players(H).find(p => p.key === v);
@@ -788,7 +799,6 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   const target = e.target as HTMLElement;
   if ((e.key === 'Enter' || e.key === ' ') && target.matches('tr[data-act]')) { e.preventDefault(); target.click(); }
-  if (e.key === 'Escape' && isThemeMenuOpen()) setThemeMenu(false);
   if (e.key === 'Escape' && ui.sheet) closeSheet();
   if (e.key === 'Enter' && target.dataset.in === 'setup-name') {
     e.preventDefault();
@@ -812,6 +822,7 @@ document.addEventListener('input', e => {
 document.getElementById('tab-game-i')!.innerHTML = spr('tabGame', 1);
 document.getElementById('tab-rules-i')!.innerHTML = spr('tabRules', 1);
 document.getElementById('tab-history-i')!.innerHTML = spr('tabHistory', 1);
+document.getElementById('settings-btn')!.innerHTML = spr('cog', 1);
 if (historyEnabled) { document.getElementById('tab-history')!.hidden = false; document.getElementById('tabs')!.classList.add('three'); }
 const bootWaits: Promise<unknown>[] = [new Promise(r => setTimeout(r, 400))];
 if (document.fonts) bootWaits.unshift(document.fonts.load('700 16px "Instrument Sans Variable"'));

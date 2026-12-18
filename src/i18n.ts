@@ -6,7 +6,7 @@ type NameOf = (side: number) => string;
 
 const de = {
   game: 'Spiel', rules: 'Regeln',
-  theme: 'Farbschema', themes: { auto: 'System', light: 'Hell', dark: 'Dunkel', pink: 'Rosa' },
+  settings: 'Einstellungen', language: 'Sprache', theme: 'Farbschema', themes: { auto: 'System', light: 'Hell', dark: 'Dunkel', pink: 'Rosa' },
   newGame: 'Neue Partie', rematch: 'Revanche',
   endRound: 'Runde werten', playTo: (n: number) => `Ziel ${n}`, roundN: (n: number) => `Runde ${n}`,
   toGo: (n: number) => n > 0 ? `noch ${n}` : 'Ziel erreicht',
@@ -54,10 +54,10 @@ const de = {
   delAll: 'Gesamten Verlauf löschen', delAllSure: 'Alle Partien wirklich löschen?', allDeleted: 'Verlauf gelöscht',
   emptyTitle: 'Noch keine Partien', emptyText: 'Jede fertige Partie landet hier, mit Direktvergleich und Serien.',
   seriesBadge: 'Serie', winsShort: (n: string) => `${n} gewinnt`,
-  privacy: 'Datenschutz', privacyLink: 'Datenschutzerklärung',
-  usageData: 'Anonyme Nutzungsdaten', usageDataSub: 'Zählt Partien und genutzte Funktionen. Nie Namen.',
-  consentTitle: 'Anonyme Nutzungsdaten teilen?',
-  consentLines: ['Nur anonyme Zählungen, etwa wie viele Partien gespielt werden. Nie Namen.', 'Du kannst das jederzeit unter Regeln ändern.'],
+  privacy: 'Datenschutz',
+  usageData: 'Nutzungsstatistik teilen', usageDataSub: 'Ohne Namen, pseudonym mit Zufalls-ID: welche Funktionen du nutzt, Anzahl und Dauer der Partien.',
+  consentTitle: 'Nutzungsstatistik teilen?',
+  consentLines: ['Hilf, die App zu verbessern: Gesendet wird, welche Bereiche und Funktionen du nutzt, Anzahl und Dauer der Partien, Sprache und Farbschema sowie eine Zufalls-ID. Nie Namen oder Spielinhalte.', 'Empfänger ist TelemetryDeck GmbH (Augsburg, Deutschland). Technisch wird dabei deine IP-Adresse übertragen.', 'Freiwillig: Bei Nein funktioniert die App genauso. Abschalten kannst du es jederzeit in den Einstellungen (Zahnrad oben).'],
   consentYes: 'Ja, gern', consentNo: 'Nein, danke',
 };
 
@@ -65,7 +65,7 @@ export type Strings = typeof de & { card: Record<Rank, string>; cardIt: Partial<
 
 const en: Strings = {
   game: 'Game', rules: 'Rules',
-  theme: 'Theme', themes: { auto: 'System', light: 'Light', dark: 'Dark', pink: 'Pink' },
+  settings: 'Settings', language: 'Language', theme: 'Theme', themes: { auto: 'System', light: 'Light', dark: 'Dark', pink: 'Pink' },
   newGame: 'New game', rematch: 'Rematch',
   endRound: 'Score round', playTo: n => `Target ${n}`, roundN: n => `Round ${n}`,
   toGo: n => n > 0 ? `${n} to go` : 'target reached',
@@ -113,10 +113,10 @@ const en: Strings = {
   delAll: 'Delete all history', delAllSure: 'Delete every match?', allDeleted: 'History deleted',
   emptyTitle: 'No matches yet', emptyText: 'Every finished match lands here, with head-to-head records and series.',
   seriesBadge: 'Series', winsShort: n => `${n} wins`,
-  privacy: 'Privacy', privacyLink: 'Privacy policy',
-  usageData: 'Anonymous usage data', usageDataSub: 'Counts matches and features used. Never names.',
-  consentTitle: 'Share anonymous usage data?',
-  consentLines: ['Only anonymous counts, like how many matches are played. Never names.', 'You can change this anytime under Rules.'],
+  privacy: 'Privacy',
+  usageData: 'Share usage statistics', usageDataSub: 'No names, pseudonymous with a random ID: which features you use, how many matches and how long.',
+  consentTitle: 'Share usage statistics?',
+  consentLines: ['Help improve the app: it sends which parts and features you use, how many matches and how long they take, language and theme, and a random ID. Never names or game contents.', 'The recipient is TelemetryDeck GmbH (Augsburg, Germany). Your IP address is transmitted for technical reasons.', 'Voluntary: if you say no, the app works just the same. You can switch it off anytime in Settings (the cog at the top).'],
   consentYes: 'Yes', consentNo: 'No thanks',
 };
 

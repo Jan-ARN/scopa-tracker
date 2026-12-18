@@ -1,6 +1,6 @@
 Scopa Score is a score tracker for Scopa, a traditional Italian card game played with a physical deck of cards. The app does not simulate the card game; players use real cards and the app keeps score at the table.
 
-No login or account is needed. The app works fully offline: all code and content are bundled in the app, and it loads no web content. The only network request is optional, anonymous usage stats (TelemetryDeck), sent only after the user agrees.
+No login or account is needed. The app works fully offline: all code and content are bundled in the app, and it loads no web content. The only network request is optional, pseudonymous usage statistics (TelemetryDeck, random ID, no names), sent only after the user agrees.
 
 Beyond the free website, the app adds:
 - on-device match history of every finished match (History tab), with options to delete a match, a player, or everything
@@ -19,4 +19,4 @@ How to test in about two minutes:
 
 The app starts in the device language: German on German devices, English otherwise. "DE"/"EN" at the top switches it. In German the buttons read "Runde werten" (Score round), "Revanche" (Rematch) and "Verlauf" (History).
 
-Analytics is opt-in: the app asks once, after the first finished match, and sends nothing unless the user taps "Yes". It can be switched off anytime under Rules > Privacy. Payloads contain no names, no free text and no device identifier.
+Analytics is opt-in: the app asks once, after the first finished match, and sends nothing unless the user taps "Yes". It can be switched off anytime in Settings (the cog icon at the top right). Payloads contain no names, no free text and no device identifier.
