@@ -55,10 +55,6 @@ const de = {
   emptyTitle: 'Noch keine Partien', emptyText: 'Jede fertige Partie landet hier, mit Direktvergleich und Serien.',
   seriesBadge: 'Serie', winsShort: (n: string) => `${n} gewinnt`,
   privacy: 'Datenschutz',
-  usageData: 'Nutzungsstatistik teilen', usageDataSub: 'Ohne Namen, pseudonym mit Zufalls-ID: welche Funktionen du nutzt, Anzahl und Dauer der Partien.',
-  consentTitle: 'Nutzungsstatistik teilen?',
-  consentLines: ['Hilf, die App zu verbessern: Gesendet wird, welche Bereiche und Funktionen du nutzt, Anzahl und Dauer der Partien, Sprache und Farbschema sowie eine Zufalls-ID. Nie Namen oder Spielinhalte.', 'Empfänger ist TelemetryDeck GmbH (Augsburg, Deutschland). Technisch wird dabei deine IP-Adresse übertragen.', 'Freiwillig: Bei Nein funktioniert die App genauso. Abschalten kannst du es jederzeit in den Einstellungen (Zahnrad oben).'],
-  consentYes: 'Ja, gern', consentNo: 'Nein, danke',
 };
 
 export type Strings = typeof de & { card: Record<Rank, string>; cardIt: Partial<Record<Rank, string>>; suit: Record<Suit, string> };
@@ -114,10 +110,6 @@ const en: Strings = {
   emptyTitle: 'No matches yet', emptyText: 'Every finished match lands here, with head-to-head records and series.',
   seriesBadge: 'Series', winsShort: n => `${n} wins`,
   privacy: 'Privacy',
-  usageData: 'Share usage statistics', usageDataSub: 'No names, pseudonymous with a random ID: which features you use, how many matches and how long.',
-  consentTitle: 'Share usage statistics?',
-  consentLines: ['Help improve the app: it sends which parts and features you use, how many matches and how long they take, language and theme, and a random ID. Never names or game contents.', 'The recipient is TelemetryDeck GmbH (Augsburg, Germany). Your IP address is transmitted for technical reasons.', 'Voluntary: if you say no, the app works just the same. You can switch it off anytime in Settings (the cog at the top).'],
-  consentYes: 'Yes', consentNo: 'No thanks',
 };
 
 export const T: Record<Lang, Strings> = { de, en };

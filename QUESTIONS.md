@@ -1,16 +1,5 @@
 # Open questions and build decisions
 
-## Analytics: no TelemetryDeck SDK, direct HTTP call instead
-- Question: use `@telemetrydeck/sdk`?
-- Chosen: no. Send signals with one `fetch` to TelemetryDeck's ingest API from `src/analytics.ts`.
-- Why: the JS SDK was last published 2023-11-30, so it may be unmaintained. A direct call needs no dependency, and the payload stays fully under our control (allowlist, no device ID).
-- If Jan disagrees: swap in the SDK behind the same `track()` function.
-
-## Analytics: TelemetryDeck app ID
-- Question: where does the TelemetryDeck app ID live?
-- Chosen: Jan's app ID is a constant in `src/analytics.ts`. `VITE_TELEMETRYDECK_APP_ID` overrides it at build time, and an empty value turns analytics off. No `.env` file is tracked.
-- If Jan disagrees: change the constant, or set the variable in the build environment.
-
 ## Series: who counts as the same side
 - Question: how does a rematch know it continues the same series?
 - Chosen: sides are matched by normalised name, so a rematch with the same names in any order continues it. A blank name falls back to its position. Three sides at 1–1–1 play on, still as a bella.
@@ -33,8 +22,6 @@
 - Known edge case: deleting a match from History while its win screen is open, then editing a round, brings it back. Accepted as rare.
 - A crash between saving the match and saving history can lose that one entry. Re-adding on load would resurrect deleted matches, so it isn't done.
 
-## Analytics details
-- Closing the consent sheet without answering counts as "no", so the question is asked only once. The sheet shows 5 s after the first win, so the undo toast doesn't cover it.
-- Sent to ingest API v2 under the organisation's namespace (`/v2/namespace/com.janarn/`). The docs recommend v3 (`/v3/com.janarn/`, flat keys, `receivedAt` required), but they promise CORS answers only for v3's web endpoint, and our JSON fetch from the web view needs one. Switching only touches `track()`.
-- The TelemetryDeck app ID isn't secret, because it ships inside the app anyway. The App Store ID comes from a repo variable on launch day.
-- Not yet verified: whether WKWebView sends to TelemetryDeck (CORS with keepalive), and whether the privacy link opens Safari from the app. Check both on the first TestFlight build.
+## Launch checks
+- The App Store ID comes from a repo variable on launch day.
+- Not yet verified: whether the privacy link opens Safari from the app. Check it on the first TestFlight build.

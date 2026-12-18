@@ -2,7 +2,6 @@ import './style.css';
 import { dealerForRound, nextDealer } from './core/dealer';
 import { deleteMatch, deletePlayer, emptyHistory, mergePlayers, parseHistory, parseMatchState, playerKey, recentNames } from './core/history';
 import { CATS, PRIM, PRIM_PTS, SUITS, TARGET_MAX, TARGET_MIN, gameResult, isValidTarget, leadOf, maxScopa, primiera, sanity, scoreRound, totals, type Warning } from './core/scoring';
-import { appOpened, consent, featureUsed, isAnalyticsAvailable, matchFinished, matchStarted, setConsent, track } from './analytics';
 import { seriesStatus } from './core/series';
 import type { Category, CategoryWinner, History, MatchState, PrimieraCell, PrimieraTable, Round, Side, SideIndex } from './core/types';
 import { esc } from './escape';
@@ -36,7 +35,7 @@ type Undo = { kind: 'match'; state: string } | { kind: 'history'; history: Histo
 
 /** editIndex is null for a round not saved yet. */
 type RoundSheet = { kind: 'round'; draft: Round; editIndex: number | null };
-type Sheet = RoundSheet | { kind: 'match'; matchId: string } | { kind: 'consent' } | { kind: 'settings' };
+type Sheet = RoundSheet | { kind: 'match'; matchId: string } | { kind: 'settings' };
 
 interface Ui {
   tab: (typeof TABS)[number];
@@ -403,30 +402,16 @@ const pageLink = (page: string, label: string) => `<a class="link" href="${SITE}
 const pick = (act: string, v: string, on: boolean, label: string) =>
   `<button class="setting-opt ${on ? 'on' : ''}" role="radio" aria-checked="${on}" data-act="${act}" data-v="${v}">${label}<span class="tick"></span></button>`;
 function settingsSheet() {
-  const L = t(), on = consent() === 'yes', theme = currentTheme();
-  const toggle = isAnalyticsAvailable() ? `<section class="set"><h3>${L.privacy}</h3><button class="chip opt ${on ? 'on' : ''}" role="switch" aria-checked="${on}" data-act="analytics-toggle"><span class="check"></span><span><b>${L.usageData}</b><small>${L.usageDataSub}</small></span></button></section>` : '';
+  const L = t(), theme = currentTheme();
   return `
   <div class="sheet-top" id="sheet-top"><div class="grabber" aria-hidden="true"></div>
   <div class="sheet-head"><h2>${L.settings}</h2><button class="btn ghost" data-act="close-sheet">${L.close}</button></div></div>
   <div class="sheet-body solo" id="sheet-body">
     <section class="set"><h3>${L.theme}</h3><div class="opts" role="radiogroup" aria-label="${L.theme}">${THEMES.map(m => pick('theme', m, theme === m, `<span class="tsw" data-t="${m}"></span>${L.themes[m]}`)).join('')}</div></section>
     <section class="set"><h3>${L.language}</h3><div class="opts" role="radiogroup" aria-label="${L.language}">${pick('lang', 'de', S.lang === 'de', 'Deutsch')}${pick('lang', 'en', S.lang === 'en', 'English')}</div></section>
-    ${toggle}
     <p class="hint legal">${pageLink('privacy.html', L.privacy)} · ${pageLink('support.html', 'Support')}</p>
   </div>`;
 }
-function consentSheet() {
-  const L = t();
-  return `
-  <div class="sheet-top" id="sheet-top"><div class="grabber" aria-hidden="true"></div>
-  <div class="sheet-head"><h2>${L.consentTitle}</h2></div></div>
-  <div class="sheet-body solo" id="sheet-body">
-    ${L.consentLines.map(line => `<p class="hint">${line}</p>`).join('')}
-    <p class="hint">${pageLink('privacy.html', L.privacy)}</p>
-    <div class="sheet-btns"><button class="btn" data-act="consent" data-v="no">${L.consentNo}</button><button class="btn" data-act="consent" data-v="yes">${L.consentYes}</button></div>
-  </div>`;
-}
-
 /* ---------- render ---------- */
 function render() {
   const L = t();
@@ -485,7 +470,6 @@ function animateScores(gain = true) {
 function renderSheet() {
   const panel = document.getElementById('sheet-panel')!, sheet = ui.sheet;
   if (!sheet) return;
-  if (sheet.kind === 'consent') { panel.innerHTML = consentSheet(); return; }
   if (sheet.kind === 'settings') { panel.innerHTML = settingsSheet(); return; }
   if (sheet.kind === 'match') {
     const m = H.matches.find(x => x.id === sheet.matchId);
@@ -522,15 +506,6 @@ function openMatchSheet(id: string) {
   ui.sheet = { kind: 'match', matchId: id }; ui.confirmDel = false;
   showSheet();
 }
-// Asked once after the first win, once the round's undo toast is gone, so the sheet neither covers the win nor the undo.
-function askConsentLater() {
-  if (!isAnalyticsAvailable() || consent() !== null) return;
-  setTimeout(() => {
-    if (ui.sheet || consent() !== null) return;
-    ui.sheet = { kind: 'consent' };
-    showSheet();
-  }, 5200);
-}
 function showSheet() {
   const sheet = document.getElementById('sheet')!;
   renderSheet();
@@ -543,8 +518,6 @@ function closeSheet(saved?: boolean) {
   const sheet = document.getElementById('sheet')!, open = ui.sheet;
   // a new round closed without saving stays parked, so a stray tap on the backdrop loses nothing
   if (!saved && open?.kind === 'round' && open.editIndex == null && CATS.some(k => open.draft[k] != null)) ui.parked = open.draft;
-  // closing the question without answering counts as no, so it is never asked twice
-  if (open?.kind === 'consent') setConsent(false);
   ui.sheet = null;
   const panel = document.getElementById('sheet-panel')!; panel.style.transform = ''; panel.classList.remove('dragging');
   sheet.classList.remove('open');
@@ -602,7 +575,7 @@ document.addEventListener('click', e => {
     case 'lang': S.lang = v as MatchState['lang']; persist(); render(); if (ui.sheet) renderSheet(); return;
     case 'settings': ui.sheet = { kind: 'settings' }; showSheet(); return;
     case 'theme': setTheme(v, renderSheet); return;
-    case 'tab': if (ui.tab === v) return; ui.tab = v as Ui['tab']; if (v !== 'game') track(featureUsed(v as 'rules' | 'history')); render(); window.scrollTo(0, 0); return;
+    case 'tab': if (ui.tab === v) return; ui.tab = v as Ui['tab']; render(); window.scrollTo(0, 0); return;
     case 'scopa': S.live[i] = (S.live[i] || 0) + 1; ui.popIdx = i; persist(); haptic('tap'); patchLive(i); scopaFx(i); return;
     case 'unscopa': S.live[i] = Math.max(0, (S.live[i] || 0) - 1); persist(); haptic('tap'); patchLive(i); return;
     case 'new-game': {
@@ -614,7 +587,6 @@ document.addEventListener('click', e => {
       // without history (the web for now) Rematch is the plain restart it always was, plus the next dealer
       if (historyEnabled) { const next = startRematch(H, S, Date.now(), newId); setHistory(next.history); S = next.state; }
       else S = { ...S, rounds: [], live: S.sides.map(() => 0), dealer: nextDealer(S.dealer ?? 0, S.sides.length), startedAt: Date.now() };
-      track(matchStarted(S));
       dropUndo(); ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); window.scrollTo(0, 0); return;
     }
     case 'dealer': {
@@ -669,12 +641,9 @@ document.addEventListener('click', e => {
         document.getElementById('setup-target-custom')?.focus();
         return;
       }
-      const old = S, abandoned = isUnderway() && winnerOf(matchTotals()) == null;
       S = { lang: S.lang, target, teams: !!setup.teams, reBello: setup.reBello, napola: setup.napola, dealer: Math.min(setup.dealer, setup.sides.length - 1),
         sides: setup.sides.map((s, k) => ({ name: s.name.trim() || L.namePh(k + 1, setup.teams), color: s.color })), rounds: [], live: setup.sides.map(() => 0),
         seriesId: null, startedAt: Date.now() };
-      if (abandoned) track(matchFinished(old, 'abandoned', Date.now()));
-      track(matchStarted(S));
       dropUndo(); ui.setup = null; ui.dismissed = []; ui.parked = null; ui.shownTot = null; persist(); render(); window.scrollTo(0, 0); return;
     }
     case 'open-round': openSheet(ui.parked ? { ...ui.parked, scope: S.live.slice() } : blankRound(S.sides.length, S.live), null); return;
@@ -703,7 +672,6 @@ document.addEventListener('click', e => {
     }
     case 'calc':
       if (ui.calc) { collapse(document.querySelector<HTMLElement>('.prim'), () => { if (ui.sheet?.kind !== 'round') return; ui.calc = null; ui.calcCell = null; renderSheet(); }); return; }
-      track(featureUsed('primiera_calculator'));
       ui.calc = S.sides.map(() => ['', '', '', '']); ui.calcCell = [0, 0]; ui.grow = '.prim'; renderSheet(); return;
     case 'pcell': {
       const si = +el.dataset.s!, cur = ui.calcCell;
@@ -732,7 +700,7 @@ document.addEventListener('click', e => {
       ui.undo = { kind: 'match', state: before }; toast(L.saved(no), true);
       const isWon = !wasOver && winnerOf(matchTotals()) != null;
       haptic(isWon ? 'win' : 'save');
-      if (isWon) { window.scrollTo({ top: 0, behavior: 'smooth' }); confetti(); track(matchFinished(S, 'won', Date.now())); askConsentLater(); }
+      if (isWon) { window.scrollTo({ top: 0, behavior: 'smooth' }); confetti(); }
       return;
     }
     case 'toast-undo': {
@@ -761,9 +729,7 @@ document.addEventListener('click', e => {
     case 'hist-del-all': ui.confirmAll = true; render(); return;
     case 'hist-del-all-no': ui.confirmAll = false; render(); return;
     case 'hist-del-all-yes': { const before = H; setHistory(emptyHistory()); ui.confirmAll = false; ui.panel = null; render(); toastHistoryUndo(L.allDeleted, before); return; }
-    case 'h2h-pick': ui.panel = ui.panel?.key === v ? null : { key: v, mode: 'stats' }; if (ui.panel) track(featureUsed('head_to_head')); render(); return;
-    case 'consent': ui.sheet = null; closeSheet(true); setConsent(v === 'yes'); return;
-    case 'analytics-toggle': setConsent(consent() !== 'yes'); renderSheet(); return;
+    case 'h2h-pick': ui.panel = ui.panel?.key === v ? null : { key: v, mode: 'stats' }; render(); return;
     case 'h2h-mode': ui.panel = { key: ui.panel!.key, mode: v as PlayerPanel['mode'] }; render(); return;
     case 'h2h-merge-into': {
       const into = players(H).find(p => p.key === v);
@@ -827,7 +793,6 @@ if (historyEnabled) { document.getElementById('tab-history')!.hidden = false; do
 const bootWaits: Promise<unknown>[] = [new Promise(r => setTimeout(r, 400))];
 if (document.fonts) bootWaits.unshift(document.fonts.load('700 16px "Instrument Sans Variable"'));
 Promise.race(bootWaits).finally(() => { render(); document.documentElement.classList.remove('boot'); });
-track(appOpened(S.lang, currentTheme(), isApp));
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // Reload once when a new version takes over, and look for one whenever the app comes back to the foreground.

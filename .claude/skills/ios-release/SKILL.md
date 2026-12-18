@@ -113,8 +113,7 @@ Kept in `store/<de|en>/` as plain files: `name.txt`, `subtitle.txt`, `keywords.t
 
 ## 6. Privacy label (App Store Connect → App Privacy)
 
-- Opt-in analytics live (TelemetryDeck app ID set): Usage Data → Product Interaction, not linked to the user, not used for tracking. Nothing else.
-- No analytics ID set: "Data Not Collected".
+"Data Not Collected". The app sends nothing off the device.
 
 ## Before each submission
 

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { build } from 'vite';
 import { readPng, writePng } from './png.mjs';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 // 402×874 @3 is the 6.3" iPhone (1206×2622); 440×956 @3 would give the 6.9" size (1320×2868)
 const PHONE = { width: 402, height: 874, dsf: 3 };
 const HEADERS = [{ w: 3840, h: 1646 }, { w: 5244, h: 2950 }];
@@ -102,7 +102,7 @@ const ORIGIN = `http://127.0.0.1:${HTTP_PORT}`;
 
 /* ---------- headless Chrome over CDP ---------- */
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${CDP_PORT}`, `--user-data-dir=${path.join(work, 'profile')}`,
-  '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--force-color-profile=srgb', '--lang=en-US', 'about:blank'], { stdio: 'ignore' });
+  '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--hide-scrollbars', '--force-color-profile=srgb', '--lang=en-US', 'about:blank'], { stdio: 'ignore' });
 let targets;
 for (let k = 0; k < 100 && !targets; k++) { try { targets = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json(); } catch { await sleep(150); } }
 const ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
@@ -116,7 +116,6 @@ const evalJs = async expr => {
   return r.result.value;
 };
 await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
-await send('Network.setBlockedURLs', { urls: ['*telemetrydeck*'] });
 await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }, { name: 'prefers-color-scheme', value: 'light' }] });
 
 const viewport = (width, height, dsf, mobile) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dsf, mobile });
@@ -136,7 +135,7 @@ async function shoot(file) {
 /** Opens the app with exactly this stored state, as if relaunched. */
 async function openApp({ theme = 'light', match = null, history = null, lang }) {
   await navigate(`${ORIGIN}/__blank`);
-  await evalJs(`localStorage.clear(); ${Object.entries({ 'scopa-theme': theme, 'scopa-analytics': 'no', 'scopa-tracker-v3': match && JSON.stringify(match), 'scopa-history-v1': history && JSON.stringify(history) })
+  await evalJs(`localStorage.clear(); ${Object.entries({ 'scopa-theme': theme, 'scopa-tracker-v3': match && JSON.stringify(match), 'scopa-history-v1': history && JSON.stringify(history) })
     .filter(([, v]) => v != null).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('')}`);
   await navigate(`${ORIGIN}/`);
   await evalJs(`new Promise(r => { const tick = () => document.documentElement.classList.contains('boot') ? setTimeout(tick, 50) : r(); tick(); })`);

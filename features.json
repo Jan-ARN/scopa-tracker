@@ -30,7 +30,7 @@
       "id": "ios-shell",
       "description": "A bundled, offline Capacitor iOS app with haptics and keep-awake.",
       "acceptance": [
-        "The app, built in the iOS simulator, makes no network request except to the analytics host after opt-in",
+        "The app, built in the iOS simulator, makes no network request",
         "Each tap on +Scopa and each saved round triggers a haptic in the app; on the web nothing fails",
         "The screen does not lock during a match in the app"
       ],
@@ -81,15 +81,6 @@
       "status": "failing"
     },
     {
-      "id": "opt-in-analytics",
-      "description": "Anonymous usage events, only after the user agrees.",
-      "acceptance": [
-        "No analytics request leaves before consent; the consent question shows once, after the first finished match; saying 'no' sends nothing; the settings switch changes it",
-        "No analytics payload contains a player or team name"
-      ],
-      "status": "failing"
-    },
-    {
       "id": "web-app-store-banner",
       "description": "Only iPhone Safari sees the App Store banner.",
       "acceptance": [
@@ -102,7 +93,7 @@
       "description": "Accessible UI and an honest privacy page.",
       "acceptance": [
         "VoiceOver reads every score, button and history row meaningfully; touch targets are at least 44 pt",
-        "The privacy page lists exactly what is stored on the device and what opt-in analytics sends"
+        "The privacy page lists exactly what is stored on the device and says the app and website collect no usage data"
       ],
       "status": "failing"
     },
@@ -120,7 +111,6 @@
       "acceptance": [
         "A player named <img src=x onerror=alert(1)> shows as text everywhere",
         "A corrupt history file loads as empty history and is kept aside, not overwritten",
-        "Every analytics payload matches the enum and number allowlist; nothing is sent before consent; the random ID is deleted after opting out; identifierForVendor is never read",
         ".npmrc sets min-release-age=7 and ignore-scripts=true; all dependency versions are exact",
         "Workflow actions are pinned to a SHA, with permissions limited to contents read, pages write and id-token write",
         "The built index.html has a CSP with no unsafe-inline scripts; capacitor.config has no server.url",

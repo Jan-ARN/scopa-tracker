@@ -395,8 +395,6 @@ button.tile:active:not(:disabled) { transform: scale(.92) rotate(-4deg); }
 .cat h3 { margin: 0; font: 700 17px/1.15 var(--body); }
 .cat .sub { display: block; font-size: 12.5px; color: var(--ink-3); font-weight: 500; }
 a.link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; }
-.sheet-btns { display: flex; gap: 8px; margin-top: 6px; }
-.sheet-btns .btn { flex: 1; }
 .link { border: 0; background: none; padding: 6px 0; font-size: 13px; font-weight: 700; color: var(--accent); white-space: nowrap; }
 .rows { display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; gap: 10px; min-height: 48px; }
