@@ -1,0 +1,20 @@
+Scopa Score is a score tracker for Scopa, a traditional Italian card game played with a physical deck of cards. The app does not simulate the card game; players use real cards and the app keeps score at the table.
+
+No login or account is needed. The app works fully offline: all code and content are bundled in the app, and it loads no web content. It makes no network requests and collects no data.
+
+Beyond the free website, the app adds:
+- on-device match history of every finished match (History tab), with options to delete a match, a player, or everything
+- head-to-head records between players
+- Rematch as a best-of-three series, with a deciding game ("la bella") at 1-1
+- haptic feedback on scoring taps and saved rounds
+- the screen stays awake during a match
+
+How to test in about two minutes:
+1. Tap "New game", enter two names (e.g. "Anna" and "Luca"), keep target 11, and tap "Let's play".
+2. Tap "Scopa" next to a player to add a sweep (a haptic tick plays).
+3. Tap "Score round" to open the round sheet. Award Carte, Denari, Settebello and Primiera, then "Save round". Optional: "Work it out" opens the primiera calculator.
+4. Repeat until a player reaches 11. The winner is shown.
+5. Tap "Rematch" to start game 2 of a best-of-three series.
+6. Open the History tab to see the finished match and the head-to-head record.
+
+The app starts in the device language: German on German devices, English otherwise. "DE"/"EN" at the top switches it. In German the buttons read "Runde werten" (Score round), "Revanche" (Rematch) and "Verlauf" (History).

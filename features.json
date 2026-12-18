@@ -1,0 +1,122 @@
+{
+  "features": [
+    {
+      "id": "vite-ts-port",
+      "description": "The existing tracker runs from a Vite + TypeScript build with no visible change, on GitHub Pages and in the iOS app.",
+      "acceptance": [
+        "npm run build produces one bundle; GitHub Pages serves it and npx cap sync ios copies the same bundle",
+        "Before the web flag is turned on, History and head-to-head are absent on the web and the existing web scoring still works"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "scoring-core-tests",
+      "description": "Scoring rules live in pure, tested functions.",
+      "acceptance": [
+        "Vitest covers round scoring, primiera, scopa limits, Re bello, Napola, ties, dealer rotation, series and la bella, and head-to-head, and it passes",
+        "The primiera example in the rules has no card listed twice, in either language"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "self-hosted-font",
+      "description": "No request goes to Google Fonts.",
+      "acceptance": [
+        "No request goes to fonts.googleapis.com or fonts.gstatic.com on the web or in the app"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "ios-shell",
+      "description": "A bundled, offline Capacitor iOS app with haptics and keep-awake.",
+      "acceptance": [
+        "The app, built in the iOS simulator, makes no network request",
+        "Each tap on +Scopa and each saved round triggers a haptic in the app; on the web nothing fails",
+        "The screen does not lock during a match in the app"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "durable-match-state",
+      "description": "The running match and history survive app kills in storage iOS does not evict.",
+      "acceptance": [
+        "A running match resumes exactly after the app is killed mid-round",
+        "A finished match appears in History after the app is killed and relaunched"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "history-head-to-head",
+      "description": "Browse past matches, see head-to-head records, fix and delete players.",
+      "acceptance": [
+        "Head-to-head for two names shows the correct win counts, matching case- and space-insensitively",
+        "Merging 'Luca' into 'luca ' combines their stats; deleting a player replaces the name in every match",
+        "'Delete all history' leaves History empty after relaunch"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "series-la-bella",
+      "description": "Rematch starts a best-of-3 series with la bella.",
+      "acceptance": [
+        "Rematch after a win starts the next game of a series; after 1–1 the game is labelled 'La bella', and 2 wins end the series"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "dealer-marker",
+      "description": "The dealer is shown and moves each round.",
+      "acceptance": [
+        "The dealer is chosen at setup, moves counter-clockwise each round, and can be corrected with a tap"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "optional-points-targets",
+      "description": "Re bello, Napola and more target scores.",
+      "acceptance": [
+        "With Re bello or Napola on, the round sheet offers them and the totals include them; with them off, they don't appear",
+        "Targets 11, 16, 21, 31 and a custom value all end the match at the right score"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "web-app-store-banner",
+      "description": "Only iPhone Safari sees the App Store banner.",
+      "acceptance": [
+        "On GitHub Pages, Android Chrome shows no App Store notice; iPhone Safari shows the Smart App Banner once the app ID is set; the app never shows it"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "accessibility-privacy",
+      "description": "Accessible UI and an honest privacy page.",
+      "acceptance": [
+        "VoiceOver reads every score, button and history row meaningfully; touch targets are at least 44 pt",
+        "The privacy page lists exactly what is stored on the device and says the app and website collect no usage data"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "ios-release-cli",
+      "description": "Archive, upload and screenshots run from the Apple CLI via the ios-release skill.",
+      "acceptance": [
+        "Following .claude/skills/ios-release, xcodebuild archive succeeds for Release, and store/ holds DE and EN listing text and 6.9\" screenshots"
+      ],
+      "status": "failing"
+    },
+    {
+      "id": "security-baseline",
+      "description": "Threat-model controls are in place.",
+      "acceptance": [
+        "A player named <img src=x onerror=alert(1)> shows as text everywhere",
+        "A corrupt history file loads as empty history and is kept aside, not overwritten",
+        ".npmrc sets min-release-age=7 and ignore-scripts=true; all dependency versions are exact",
+        "Workflow actions are pinned to a SHA, with permissions limited to contents read, pages write and id-token write",
+        "The built index.html has a CSP with no unsafe-inline scripts; capacitor.config has no server.url",
+        "git ls-files shows no .p8 or .env"
+      ],
+      "status": "failing"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+First release: keep score for Scopa, with match history, head-to-head records and rematch series up to la bella.

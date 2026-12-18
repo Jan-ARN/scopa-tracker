@@ -1,0 +1,96 @@
+import { headToHead, newestFirst, opponents, playerKey, recentNames } from './core/history';
+import { totals } from './core/scoring';
+import type { FinishedMatch, History, Lang } from './core/types';
+import { esc } from './escape';
+import type { Strings } from './i18n';
+import { hand, spr } from './sprites';
+import { confirmBox, roundsTable, sideColor, sw } from './ui';
+
+export interface PlayerPanel { key: string; mode: 'stats' | 'merge' | 'delete' }
+
+const col = (m: FinishedMatch, i: number) => sideColor(m.sides[i].color);
+const sideName = (L: Strings, m: FinishedMatch, i: number) => m.sides[i].name.trim() || L.namePh(i + 1, m.teams);
+
+function matchDate(lang: Lang, at: number): string {
+  const d = new Date(at), thisYear = d.getFullYear() === new Date().getFullYear();
+  return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', ...(thisYear ? {} : { year: 'numeric' }) }).format(d);
+}
+const matchTime = (lang: Lang, at: number) => new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(new Date(at));
+
+export const players = (h: History) => recentNames(h, Infinity).map(name => ({ key: playerKey(name), name }));
+
+const seriesGameNo = (h: History, m: FinishedMatch) =>
+  h.matches.filter(x => x.seriesId === m.seriesId && x.finishedAt <= m.finishedAt).length;
+
+function matchRow(L: Strings, lang: Lang, h: History, m: FinishedMatch): string {
+  const tot = totals(m.rounds, m.sides.length), date = matchDate(lang, m.finishedAt);
+  const label = [date, ...m.sides.map((_, i) => `${sideName(L, m, i)} ${tot[i]}`), L.winsShort(sideName(L, m, m.winner)),
+    ...(m.seriesId ? [`${L.seriesBadge} ${seriesGameNo(h, m)}`] : [])].join(', ');
+  return `<li><button class="mrow" data-act="hist-open" data-v="${esc(m.id)}" aria-label="${esc(label)}">
+    <span class="mrow-top"><span class="eyebrow">${esc(date)} · ${esc(matchTime(lang, m.finishedAt))}</span>${m.seriesId ? `<span class="badge">${L.seriesBadge} · ${seriesGameNo(h, m)}</span>` : ''}</span>
+    <span class="mrow-sides">${m.sides.map((_, i) => `<span class="ms ${i === m.winner ? 'won' : ''}" style="--c:${col(m, i)}">${sw(col(m, i))}<em>${esc(sideName(L, m, i))}</em><b>${tot[i]}</b>${i === m.winner ? spr('crown', 1) : ''}</span>`).join('')}</span>
+    <span class="chev" aria-hidden="true">›</span>
+  </button></li>`;
+}
+
+function playerPanel(L: Strings, h: History, panel: PlayerPanel, all: { key: string; name: string }[]): string {
+  const me = all.find(p => p.key === panel.key);
+  if (!me) return '';
+  if (panel.mode === 'merge') {
+    const others = all.filter(p => p.key !== me.key);
+    return `<div class="h2h-card">
+      <p class="h2h-q">${esc(L.mergeHint(me.name))}</p>
+      <div class="chips">${others.map(p => `<button class="chip" data-act="h2h-merge-into" data-v="${esc(p.key)}">${esc(p.name)}</button>`).join('')}</div>
+      <button class="btn ghost" data-act="h2h-mode" data-v="stats">${L.cancel}</button></div>`;
+  }
+  if (panel.mode === 'delete') {
+    return `<div class="h2h-card">${confirmBox(L, esc(L.delPlayerSure(me.name)), 'h2h-del-yes', 'h2h-mode', 'stats')}</div>`;
+  }
+  const opps = opponents(h, me.key);
+  const rows = opps.map(o => {
+    const r = headToHead(h, me.key, o.key);
+    return `<li class="h2h-row"><span class="h2h-a ${r.winsA > r.winsB ? 'ahead' : ''}">${esc(me.name)}</span>
+      <b>${r.winsA} : ${r.winsB}</b><span class="h2h-b ${r.winsB > r.winsA ? 'ahead' : ''}">${esc(o.name)}</span>
+      <small>${L.gamesN(r.games)}${r.winsByOthers ? ` · ${L.othersWon(r.winsByOthers)}` : ''}</small></li>`;
+  }).join('');
+  return `<div class="h2h-card">
+    ${opps.length ? `<ul class="h2h-list">${rows}</ul>` : `<p class="hint">${L.noOpponents}</p>`}
+    <div class="row-btns">${all.length > 1 ? `<button class="btn" data-act="h2h-mode" data-v="merge">${L.mergeInto}</button>` : ''}<button class="btn ghost danger" data-act="h2h-mode" data-v="delete">${L.delPlayer}</button></div>
+  </div>`;
+}
+
+export function historyView(L: Strings, lang: Lang, h: History, panel: PlayerPanel | null, confirmAll: boolean): string {
+  if (!h.matches.length) {
+    return `<div class="hero"><h2>${L.historyTab}</h2></div>
+      <div class="empty">${hand()}<h3>${L.emptyTitle}</h3><p>${L.emptyText}</p></div>`;
+  }
+  const all = players(h);
+  return `<div class="hero"><h2>${L.historyTab}</h2></div>
+    <div class="field">
+      <span class="eyebrow">${L.h2h}</span>
+      <div class="chips">${all.map(p => `<button class="chip ${panel?.key === p.key ? 'on' : ''}" data-act="h2h-pick" data-v="${esc(p.key)}" aria-pressed="${panel?.key === p.key}"><span class="check"></span>${esc(p.name)}</button>`).join('')}</div>
+      ${panel ? playerPanel(L, h, panel, all) : `<p class="hint">${L.h2hHint}</p>`}
+    </div>
+    <div class="field">
+      <span class="eyebrow">${L.matches}</span>
+      <ul class="mlist">${newestFirst(h).map(m => matchRow(L, lang, h, m)).join('')}</ul>
+    </div>
+    ${confirmAll
+      ? confirmBox(L, L.delAllSure, 'hist-del-all-yes', 'hist-del-all-no')
+      : `<button class="btn ghost danger" data-act="hist-del-all">${L.delAll}</button>`}`;
+}
+
+export function matchSheet(L: Strings, lang: Lang, m: FinishedMatch, confirmDelete: boolean): string {
+  const tot = totals(m.rounds, m.sides.length);
+  const rules = [L.playTo(m.rules.target), ...(m.rules.reBello ? ['Re bello'] : []), ...(m.rules.napola ? ['Napola'] : [])].join(' · ');
+  return `
+  <div class="sheet-top" id="sheet-top"><div class="grabber" aria-hidden="true"></div>
+  <div class="sheet-head"><h2>${esc(matchDate(lang, m.finishedAt))}</h2><button class="btn ghost" data-act="close-sheet">${L.close}</button></div></div>
+  <div class="sheet-body solo" id="sheet-body">
+    <div class="note" style="--c:${col(m, m.winner)}">${spr('crown', 1)}<p><b>${esc(L.wins(sideName(L, m, m.winner)))}</b> ${L.finalScore} ${tot.join(' : ')}<br><span class="hint">${rules}</span></p></div>
+    ${roundsTable(L.total, m.sides.map((_, i) => ({ name: sideName(L, m, i), color: col(m, i) })), m.rounds, false)}
+    ${confirmDelete
+      ? confirmBox(L, L.delMatchSure, 'hist-del-yes', 'confirm-del-no')
+      : `<button class="btn ghost danger" data-act="confirm-del">${L.delMatch}</button>`}
+  </div>`;
+}

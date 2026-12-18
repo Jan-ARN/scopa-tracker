@@ -1,0 +1,1 @@
+Counts scopas live, works out the primiera and remembers every match. No ads, no account, works offline.
